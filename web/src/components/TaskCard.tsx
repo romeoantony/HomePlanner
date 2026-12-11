@@ -8,8 +8,11 @@ import type { TaskItem } from "@/types/planner";
 
 interface TaskCardProps {
   task: TaskItem;
+  todayIso?: string;
   isOverdue?: boolean;
   isProjected?: boolean;
+  hideDueDate?: boolean;
+  isPending?: boolean;
   onComplete: (task: TaskItem) => void;
   onSkip?: (task: TaskItem) => void;
   onReopen?: (task: TaskItem) => void;
@@ -25,8 +28,11 @@ const PRIORITY_STYLES: Record<TaskItem["priority"], string> = {
 
 export function TaskCard({
   task,
+  todayIso,
   isOverdue = false,
   isProjected = false,
+  hideDueDate = false,
+  isPending = false,
   onComplete,
   onSkip,
   onReopen,
@@ -49,16 +55,17 @@ export function TaskCard({
         {task.isCompleted ? (
           <button
             type="button"
+            disabled={isPending}
             onClick={() => onReopen?.(task)}
             title="Reopen task"
-            className="text-primary hover:opacity-80 cursor-pointer"
+            className="text-primary hover:opacity-80 disabled:opacity-50 cursor-pointer"
           >
             <CheckCircle2 className="h-5 w-5" />
           </button>
         ) : (
           <Checkbox
             checked={false}
-            disabled={isProjected}
+            disabled={isProjected || isPending}
             aria-label={`Complete ${task.title}`}
             onCheckedChange={() => onComplete(task)}
           />
@@ -133,14 +140,14 @@ export function TaskCard({
             </span>
           )}
 
-          {task.dueDate && (
+          {!hideDueDate && task.dueDate && (
             <span
               className={cn(
                 "inline-flex items-center gap-1 rounded-full px-2 py-0.5",
                 isOverdue ? "bg-rose-100 text-rose-700 font-medium" : "bg-secondary"
               )}
             >
-              {formatFriendlyDate(task.dueDate)}
+              {formatFriendlyDate(task.dueDate, todayIso)}
             </span>
           )}
         </div>
@@ -152,6 +159,7 @@ export function TaskCard({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={isPending}
             onClick={() => onMoveToToday(task)}
             title="Move due date to Today"
             className="h-8 px-2 text-xs"
@@ -166,6 +174,7 @@ export function TaskCard({
             type="button"
             variant="ghost"
             size="icon"
+            disabled={isPending}
             onClick={() => onSkip(task)}
             title="Skip this occurrence"
             className="h-8 w-8 text-muted-foreground hover:text-foreground"

@@ -6,6 +6,7 @@ import type { TaskItem, TimeOfDaySlot, TodayPlannerResponse } from "@/types/plan
 interface TodayPageProps {
   data: TodayPlannerResponse | undefined;
   isLoading: boolean;
+  pendingTaskIds?: ReadonlySet<string>;
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
   onMoveToToday: (task: TaskItem) => void;
@@ -23,6 +24,7 @@ const TIME_SLOTS: { slot: TimeOfDaySlot; label: string; icon: React.ComponentTyp
 export function TodayPage({
   data,
   isLoading,
+  pendingTaskIds,
   onComplete,
   onSkip,
   onMoveToToday,
@@ -88,7 +90,9 @@ export function TodayPage({
               <TaskCard
                 key={task.id}
                 task={task}
+                todayIso={data.today}
                 isOverdue
+                isPending={pendingTaskIds?.has(task.id) ?? false}
                 onComplete={onComplete}
                 onSkip={onSkip}
                 onMoveToToday={onMoveToToday}
@@ -135,6 +139,8 @@ export function TodayPage({
                     <TaskCard
                       key={task.id}
                       task={task}
+                      todayIso={data.today}
+                      isPending={pendingTaskIds?.has(task.id) ?? false}
                       onComplete={onComplete}
                       onSkip={onSkip}
                       onEdit={onEdit}

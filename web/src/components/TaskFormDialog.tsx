@@ -61,9 +61,9 @@ export function TaskFormDialog({
 
   const [recurrenceMode, setRecurrenceMode] = useState<RecurrenceMode>("None");
   const [recurrenceFrequency, setRecurrenceFrequency] = useState<RecurrenceFrequency>("Daily");
-  const [recurrenceInterval, setRecurrenceInterval] = useState(1);
+  const [recurrenceInterval, setRecurrenceInterval] = useState("1");
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
-  const [recurrenceDayOfMonth, setRecurrenceDayOfMonth] = useState<number>(1);
+  const [recurrenceDayOfMonth, setRecurrenceDayOfMonth] = useState("1");
   const [saving, setSaving] = useState(false);
   const wasOpenRef = useRef(false);
   const lastTaskIdRef = useRef<string | null>(null);
@@ -88,13 +88,13 @@ export function TaskFormDialog({
       setCategoryId(editingTask.categoryId ?? "");
       setRecurrenceMode(editingTask.recurrenceMode);
       setRecurrenceFrequency(editingTask.recurrenceFrequency);
-      setRecurrenceInterval(editingTask.recurrenceInterval || 1);
+      setRecurrenceInterval(String(editingTask.recurrenceInterval || 1));
       setRecurrenceDays(
         editingTask.recurrenceDays && editingTask.recurrenceDays.length > 0
           ? editingTask.recurrenceDays
           : [new Date().getDay()]
       );
-      setRecurrenceDayOfMonth(editingTask.recurrenceDayOfMonth ?? 1);
+      setRecurrenceDayOfMonth(String(editingTask.recurrenceDayOfMonth ?? 1));
     } else {
       setTitle("");
       setNotes("");
@@ -106,9 +106,9 @@ export function TaskFormDialog({
       setCategoryId(categories[0]?.id ?? "");
       setRecurrenceMode("None");
       setRecurrenceFrequency("Daily");
-      setRecurrenceInterval(1);
+      setRecurrenceInterval("1");
       setRecurrenceDays([new Date().getDay()]);
-      setRecurrenceDayOfMonth(new Date().getDate());
+      setRecurrenceDayOfMonth(String(new Date().getDate()));
     }
   }, [open, editingTask, defaultMemberId, categories]);
 
@@ -132,19 +132,19 @@ export function TaskFormDialog({
           title: title.trim(),
           notes: notes.trim() ? notes.trim() : null,
           dueDate: dueDate || null,
-          dueTime: dueTime ? `${dueTime}:00` : null,
+          dueTime: dueTime ? (dueTime.length === 5 ? `${dueTime}:00` : dueTime) : null,
           timeOfDay,
           priority,
           recurrenceMode,
           recurrenceFrequency,
-          recurrenceInterval: Math.max(1, Number(recurrenceInterval) || 1),
+          recurrenceInterval: Math.min(365, Math.max(1, Number(recurrenceInterval) || 1)),
           recurrenceDays:
             recurrenceMode === "FixedSchedule" && recurrenceFrequency === "Weekly"
               ? recurrenceDays
               : null,
           recurrenceDayOfMonth:
             recurrenceMode === "FixedSchedule" && recurrenceFrequency === "Monthly"
-              ? recurrenceDayOfMonth
+              ? Math.min(31, Math.max(1, Number(recurrenceDayOfMonth) || 1))
               : null,
           assignedMemberId: assignedMemberId || null,
           categoryId: categoryId || null,
@@ -308,7 +308,10 @@ export function TaskFormDialog({
                       min={1}
                       max={365}
                       value={recurrenceInterval}
-                      onChange={(e) => setRecurrenceInterval(Math.max(1, Number(e.target.value) || 1))}
+                      onChange={(e) => setRecurrenceInterval(e.target.value)}
+                      onBlur={() =>
+                        setRecurrenceInterval(String(Math.min(365, Math.max(1, Number(recurrenceInterval) || 1))))
+                      }
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -360,8 +363,9 @@ export function TaskFormDialog({
                       min={1}
                       max={31}
                       value={recurrenceDayOfMonth}
-                      onChange={(e) =>
-                        setRecurrenceDayOfMonth(Math.min(31, Math.max(1, Number(e.target.value) || 1)))
+                      onChange={(e) => setRecurrenceDayOfMonth(e.target.value)}
+                      onBlur={() =>
+                        setRecurrenceDayOfMonth(String(Math.min(31, Math.max(1, Number(recurrenceDayOfMonth) || 1))))
                       }
                     />
                   </div>

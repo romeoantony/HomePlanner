@@ -27,8 +27,18 @@ public sealed class PinAuthService
         if (string.IsNullOrEmpty(settings.PinHash) || string.IsNullOrEmpty(settings.PinSalt))
             return false;
 
-        var saltBytes = Convert.FromBase64String(settings.PinSalt);
-        var expectedBytes = Convert.FromBase64String(settings.PinHash);
+        byte[] saltBytes;
+        byte[] expectedBytes;
+        try
+        {
+            saltBytes = Convert.FromBase64String(settings.PinSalt);
+            expectedBytes = Convert.FromBase64String(settings.PinHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
         var actualBytes = Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(pin),
             saltBytes,

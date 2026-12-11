@@ -17,13 +17,16 @@ export function parseIsoDate(isoDate: string): Date {
 export function formatFriendlyDate(isoDate: string, todayIso = getLocalTodayIso()): string {
   if (isoDate === todayIso) return "Today";
 
-  const today = parseIsoDate(todayIso);
-  const target = parseIsoDate(isoDate);
-  const diffDays = Math.round((target.getTime() - today.getTime()) / 86_400_000);
+  const [ty, tm, td] = todayIso.split("-").map(Number);
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const diffDays = Math.round(
+    (Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86_400_000
+  );
 
   if (diffDays === 1) return "Tomorrow";
   if (diffDays === -1) return "Yesterday";
 
+  const target = parseIsoDate(isoDate);
   return target.toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
