@@ -1,0 +1,6 @@
+@HomePlanner.Api_HostAddress = http://localhost:5001
+
+GET {{HomePlanner.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

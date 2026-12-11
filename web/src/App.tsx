@@ -1,0 +1,483 @@
+import { useEffect, useState } from "react";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  BarChart3,
+  CalendarDays,
+  CheckSquare,
+  Home,
+  ListTodo,
+  Plus,
+  Settings,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import { Toaster, toast } from "sonner";
+import { PinLockScreen } from "@/components/PinLockScreen";
+import { SettingsDialog } from "@/components/SettingsDialog";
+import { TaskFormDialog } from "@/components/TaskFormDialog";
+import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
+import { MemberFilterProvider, useMemberFilter } from "@/context/MemberFilterContext";
+import { usePlannerHub } from "@/hooks/usePlannerHub";
+import { api, setStoredToken, setUnauthorizedHandler } from "@/lib/apiClient";
+import { getLocalTodayIso } from "@/lib/dateUtils";
+import { cn } from "@/lib/utils";
+import { AllTasksPage, type AllTasksFilters } from "@/pages/AllTasksPage";
+import { HistoryPage } from "@/pages/HistoryPage";
+import { TodayPage } from "@/pages/TodayPage";
+import { UpcomingPage } from "@/pages/UpcomingPage";
+import type { TaskItem, UpsertTaskPayload } from "@/types/planner";
+
+type NavTab = "today" | "upcoming" | "all" | "history";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: true,
+      retry: 1,
+    },
+  },
+});
+
+function PlannerShell() {
+  const qc = useQueryClient();
+  const { activeMemberId, setActiveMemberId } = useMemberFilter();
+  const [tab, setTab] = useState<NavTab>("today");
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [allFilters, setAllFilters] = useState<AllTasksFilters>({
+    search: "",
+    categoryId: "",
+    priority: "",
+    kind: "all",
+    status: "active",
+  });
+
+  const todayIso = getLocalTodayIso();
+
+  const authQuery = useQuery({
+    queryKey: ["auth-status"],
+    queryFn: api.auth.getStatus,
+  });
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setStoredToken(null);
+      void qc.invalidateQueries({ queryKey: ["auth-status"] });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [qc]);
+
+  const isUnlocked = authQuery.data?.isUnlocked ?? false;
+  const syncState = usePlannerHub(isUnlocked);
+
+  const membersQuery = useQuery({
+    queryKey: ["members"],
+    queryFn: api.members.list,
+    enabled: isUnlocked,
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: api.categories.list,
+    enabled: isUnlocked,
+  });
+
+  const todayQuery = useQuery({
+    queryKey: ["tasks", "today", todayIso, activeMemberId],
+    queryFn: () => api.tasks.today(todayIso, activeMemberId),
+    enabled: isUnlocked && tab === "today",
+  });
+
+  const upcomingQuery = useQuery({
+    queryKey: ["tasks", "upcoming", todayIso, activeMemberId],
+    queryFn: () => api.tasks.upcoming(todayIso, 7, activeMemberId),
+    enabled: isUnlocked && tab === "upcoming",
+  });
+
+  const allTasksQuery = useQuery({
+    queryKey: ["tasks", "all", activeMemberId, allFilters],
+    queryFn: () =>
+      api.tasks.list({
+        search: allFilters.search || undefined,
+        memberId: activeMemberId,
+        categoryId: allFilters.categoryId || null,
+        priority: allFilters.priority || null,
+        recurringOnly:
+          allFilters.kind === "routines" ? true : allFilters.kind === "oneoff" ? false : null,
+        status: allFilters.status,
+      }),
+    enabled: isUnlocked && tab === "all",
+  });
+
+  const historyQuery = useQuery({
+    queryKey: ["history", "entries", activeMemberId],
+    queryFn: () => api.history.list(activeMemberId, 50),
+    enabled: isUnlocked && tab === "history",
+  });
+
+  const statsQuery = useQuery({
+    queryKey: ["history", "stats", todayIso],
+    queryFn: () => api.history.stats(todayIso),
+    enabled: isUnlocked && tab === "history",
+  });
+
+  const invalidateAllPlannerData = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["tasks"] }),
+      qc.invalidateQueries({ queryKey: ["history"] }),
+      qc.invalidateQueries({ queryKey: ["members"] }),
+      qc.invalidateQueries({ queryKey: ["categories"] }),
+      qc.invalidateQueries({ queryKey: ["auth-status"] }),
+    ]);
+  };
+
+  if (authQuery.isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+        Connecting to Home Planner...
+      </div>
+    );
+  }
+
+  if (authQuery.isError) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <p className="text-base font-semibold">Could not reach the Home Planner API</p>
+        <p className="text-sm text-muted-foreground max-w-md">
+          Make sure the .NET backend server is running on port 5000 and accessible on your network.
+        </p>
+        <Button onClick={() => void authQuery.refetch()}>Retry</Button>
+      </div>
+    );
+  }
+
+  const authStatus = authQuery.data!;
+  if (authStatus.isPinEnabled && !authStatus.isUnlocked) {
+    return (
+      <PinLockScreen
+        householdName={authStatus.householdName}
+        onUnlock={async (pin) => {
+          await api.auth.unlock(pin);
+          await invalidateAllPlannerData();
+        }}
+      />
+    );
+  }
+
+  const members = membersQuery.data ?? [];
+  const categories = categoriesQuery.data ?? [];
+
+  const handleSaveTask = async (payload: UpsertTaskPayload, existingId?: string) => {
+    if (existingId) {
+      await api.tasks.update(existingId, payload);
+      toast.success("Task updated");
+    } else {
+      await api.tasks.create(payload);
+      toast.success("Task added");
+    }
+    await invalidateAllPlannerData();
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    await api.tasks.remove(taskId);
+    toast.success("Task deleted");
+    await invalidateAllPlannerData();
+  };
+
+  const handleComplete = async (task: TaskItem) => {
+    const res = await api.tasks.complete(task.id, {
+      memberId: activeMemberId,
+      actionDate: todayIso,
+    });
+    await invalidateAllPlannerData();
+    toast.success(`Completed "${task.title}"`, {
+      action: res.completionId
+        ? {
+            label: "Undo",
+            onClick: () => {
+              void api.history.undo(res.completionId!).then(invalidateAllPlannerData);
+            },
+          }
+        : undefined,
+    });
+  };
+
+  const handleSkip = async (task: TaskItem) => {
+    const res = await api.tasks.skip(task.id, {
+      memberId: activeMemberId,
+      actionDate: todayIso,
+    });
+    await invalidateAllPlannerData();
+    toast(`Skipped "${task.title}"`, {
+      action: res.completionId
+        ? {
+            label: "Undo",
+            onClick: () => {
+              void api.history.undo(res.completionId!).then(invalidateAllPlannerData);
+            },
+          }
+        : undefined,
+    });
+  };
+
+  const handleReopen = async (task: TaskItem) => {
+    await api.tasks.reopen(task.id);
+    await invalidateAllPlannerData();
+    toast.success(`Reopened "${task.title}"`);
+  };
+
+  const handleMoveToToday = async (task: TaskItem) => {
+    await api.tasks.reschedule(task.id, todayIso);
+    await invalidateAllPlannerData();
+    toast.success(`Moved "${task.title}" to Today`);
+  };
+
+  const handleUndoHistory = async (completionId: string) => {
+    await api.history.undo(completionId);
+    await invalidateAllPlannerData();
+    toast.success("Completion undone");
+  };
+
+  const openNewTaskModal = () => {
+    setEditingTask(null);
+    setTaskModalOpen(true);
+  };
+
+  const openEditTaskModal = (task: TaskItem) => {
+    setEditingTask(task);
+    setTaskModalOpen(true);
+  };
+
+  const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: "today", label: "Today", icon: CheckSquare },
+    { id: "upcoming", label: "Upcoming", icon: CalendarDays },
+    { id: "all", label: "All Tasks", icon: ListTodo },
+    { id: "history", label: "History", icon: BarChart3 },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col md:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:border-r md:border-border md:bg-card md:p-4 md:justify-between shrink-0">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2.5 px-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Home className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold text-base truncate">{authStatus.householdName}</h1>
+              <p className="text-xs text-muted-foreground flex items-center gap-1">
+                {syncState === "connected" ? (
+                  <>
+                    <Wifi className="h-3 w-3 text-emerald-600" />
+                    <span>Live Wi-Fi sync</span>
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="h-3 w-3 text-amber-600" />
+                    <span>{syncState === "reconnecting" ? "Reconnecting..." : "Offline"}</span>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <Button onClick={openNewTaskModal} className="w-full justify-center">
+            <Plus className="h-4 w-4" />
+            New Task / Routine
+          </Button>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
+                    active
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-3 border-t border-border pt-4">
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-muted-foreground px-1">Active Profile</span>
+            <SelectField
+              aria-label="Active household member"
+              value={activeMemberId ?? ""}
+              onChange={(e) => setActiveMemberId(e.target.value || null)}
+            >
+              <option value="">🏠 Everyone</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.avatarEmoji} {m.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          <Button
+            variant="outline"
+            className="w-full justify-start"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings className="h-4 w-4" />
+            Household Settings
+          </Button>
+        </div>
+      </aside>
+
+      {/* Mobile Header */}
+      <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-card/95 backdrop-blur px-3 py-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shrink-0">
+            <Home className="h-4 w-4" />
+          </div>
+          <span className="font-bold text-sm truncate">{authStatus.householdName}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <SelectField
+            aria-label="Active household member mobile"
+            value={activeMemberId ?? ""}
+            onChange={(e) => setActiveMemberId(e.target.value || null)}
+            className="h-8 text-xs w-32"
+          >
+            <option value="">🏠 Everyone</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.avatarEmoji} {m.name}
+              </option>
+            ))}
+          </SelectField>
+
+          <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => setSettingsOpen(true)}>
+            <Settings className="h-4 w-4" />
+          </Button>
+          <Button size="icon" className="h-8 w-8" onClick={openNewTaskModal}>
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 px-4 py-5 pb-24 md:pb-8 md:px-8 max-w-4xl w-full mx-auto">
+        {tab === "today" && (
+          <TodayPage
+            data={todayQuery.data}
+            isLoading={todayQuery.isLoading}
+            onComplete={handleComplete}
+            onSkip={handleSkip}
+            onMoveToToday={handleMoveToToday}
+            onEdit={openEditTaskModal}
+            onQuickAdd={openNewTaskModal}
+          />
+        )}
+
+        {tab === "upcoming" && (
+          <UpcomingPage
+            days={upcomingQuery.data}
+            isLoading={upcomingQuery.isLoading}
+            onComplete={handleComplete}
+            onSkip={handleSkip}
+            onEdit={openEditTaskModal}
+          />
+        )}
+
+        {tab === "all" && (
+          <AllTasksPage
+            tasks={allTasksQuery.data}
+            isLoading={allTasksQuery.isLoading}
+            categories={categories}
+            filters={allFilters}
+            onFiltersChange={setAllFilters}
+            onComplete={handleComplete}
+            onSkip={handleSkip}
+            onReopen={handleReopen}
+            onEdit={openEditTaskModal}
+          />
+        )}
+
+        {tab === "history" && (
+          <HistoryPage
+            entries={historyQuery.data}
+            stats={statsQuery.data}
+            isLoading={historyQuery.isLoading || statsQuery.isLoading}
+            onUndo={handleUndoHistory}
+          />
+        )}
+      </main>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 backdrop-blur">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={cn(
+                "flex flex-col items-center justify-center py-2 text-[11px] font-medium cursor-pointer",
+                active ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              <Icon className="h-4 w-4 mb-0.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <TaskFormDialog
+        open={taskModalOpen}
+        onOpenChange={setTaskModalOpen}
+        editingTask={editingTask}
+        members={members}
+        categories={categories}
+        defaultMemberId={activeMemberId}
+        onSave={handleSaveTask}
+        onDelete={handleDeleteTask}
+      />
+
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        authStatus={authStatus}
+        members={members}
+        categories={categories}
+        onChanged={invalidateAllPlannerData}
+        onLockNow={() => {
+          setStoredToken(null);
+          void qc.invalidateQueries({ queryKey: ["auth-status"] });
+        }}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemberFilterProvider>
+        <PlannerShell />
+        <Toaster position="bottom-right" richColors />
+      </MemberFilterProvider>
+    </QueryClientProvider>
+  );
+}
