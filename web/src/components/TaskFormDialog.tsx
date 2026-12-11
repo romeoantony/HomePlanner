@@ -132,7 +132,7 @@ export function TaskFormDialog({
           title: title.trim(),
           notes: notes.trim() ? notes.trim() : null,
           dueDate: dueDate || null,
-          dueTime: dueTime ? `${dueTime}:00` : null,
+          dueTime: dueTime ? (dueTime.length === 5 ? `${dueTime}:00` : dueTime) : null,
           timeOfDay,
           priority,
           recurrenceMode,

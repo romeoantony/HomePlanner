@@ -8,11 +8,12 @@ import type { HistoryStats, TaskCompletionEntry } from "@/types/planner";
 interface HistoryPageProps {
   entries: TaskCompletionEntry[] | undefined;
   stats: HistoryStats | undefined;
+  todayIso?: string;
   isLoading: boolean;
   onUndo: (completionId: string) => void;
 }
 
-export function HistoryPage({ entries, stats, isLoading, onUndo }: HistoryPageProps) {
+export function HistoryPage({ entries, stats, todayIso, isLoading, onUndo }: HistoryPageProps) {
   if (isLoading || !stats) {
     return (
       <div className="space-y-3">
@@ -97,7 +98,7 @@ export function HistoryPage({ entries, stats, isLoading, onUndo }: HistoryPagePr
                     <p className="font-medium truncate">{r.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {r.lastCompletedDate
-                        ? `Last done: ${formatFriendlyDate(r.lastCompletedDate)}`
+                        ? `Last done: ${formatFriendlyDate(r.lastCompletedDate, todayIso)}`
                         : "Not completed yet"}
                     </p>
                   </div>
@@ -150,7 +151,7 @@ export function HistoryPage({ entries, stats, isLoading, onUndo }: HistoryPagePr
                           {entry.completedByAvatarEmoji} {entry.completedByMemberName} ·{" "}
                         </span>
                       ) : null}
-                      {formatFriendlyDate(entry.completedDate)} at{" "}
+                      {formatFriendlyDate(entry.completedDate, todayIso)} at{" "}
                       {new Date(entry.completedAtUtc).toLocaleTimeString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",
