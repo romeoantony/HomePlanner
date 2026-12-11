@@ -74,7 +74,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && path !== "/api/auth/unlock") {
     unauthorizedHandler?.();
   }
 

@@ -105,5 +105,30 @@ public sealed class TasksApiTests
             $"/api/tasks/today?today={today:yyyy-MM-dd}", JsonOptions);
         Assert.NotNull(todayAfterUndo);
         Assert.Contains(todayAfterUndo.TodayTasks, t => t.Id == routineTask.Id);
+
+        // Complete one-off task, then convert it to a recurring routine -> should become active again
+        var completeOneOff = await client.PostAsJsonAsync(
+            $"/api/tasks/{overdueTask.Id}/complete",
+            new CompleteTaskRequest(member.Id, today, null));
+        completeOneOff.EnsureSuccessStatusCode();
+
+        var convertRes = await client.PutAsJsonAsync($"/api/tasks/{overdueTask.Id}", new UpsertTaskRequest(
+            overdueTask.Title,
+            overdueTask.Notes,
+            today,
+            null,
+            TimeOfDaySlot.Morning,
+            TaskPriority.High,
+            RecurrenceMode.FixedSchedule,
+            RecurrenceFrequency.Monthly,
+            1,
+            null,
+            15,
+            member.Id,
+            categories[0].Id));
+        convertRes.EnsureSuccessStatusCode();
+        var converted = await convertRes.Content.ReadFromJsonAsync<TaskDto>(JsonOptions);
+        Assert.NotNull(converted);
+        Assert.False(converted.IsCompleted);
     }
 }

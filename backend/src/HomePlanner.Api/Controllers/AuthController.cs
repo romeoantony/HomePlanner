@@ -60,19 +60,26 @@ public sealed class AuthController(
 
         if (request.EnablePin is true)
         {
-            if (settings.IsPinEnabled && !string.IsNullOrWhiteSpace(settings.PinHash))
+            var isEnablingNewPin = !settings.IsPinEnabled;
+            var isChangingPin = settings.IsPinEnabled && !string.IsNullOrWhiteSpace(request.NewPin);
+
+            if (isChangingPin && !string.IsNullOrWhiteSpace(settings.PinHash))
             {
                 if (string.IsNullOrWhiteSpace(request.CurrentPin) || !pinAuth.VerifyPin(request.CurrentPin.Trim(), settings))
                     return BadRequest(new { error = "Current PIN is required to change the PIN." });
             }
 
-            if (string.IsNullOrWhiteSpace(request.NewPin) || request.NewPin.Trim().Length < 4)
-                return BadRequest(new { error = "New PIN must be at least 4 characters." });
+            if (isEnablingNewPin || isChangingPin)
+            {
+                if (string.IsNullOrWhiteSpace(request.NewPin) || request.NewPin.Trim().Length < 4)
+                    return BadRequest(new { error = "New PIN must be at least 4 characters." });
 
-            var (hash, salt) = pinAuth.HashPin(request.NewPin.Trim());
-            settings.PinHash = hash;
-            settings.PinSalt = salt;
-            settings.IsPinEnabled = true;
+                var (hash, salt) = pinAuth.HashPin(request.NewPin.Trim());
+                settings.PinHash = hash;
+                settings.PinSalt = salt;
+                settings.IsPinEnabled = true;
+                settings.SigningSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            }
         }
         else if (request.EnablePin is false)
         {
@@ -85,6 +92,7 @@ public sealed class AuthController(
             settings.IsPinEnabled = false;
             settings.PinHash = null;
             settings.PinSalt = null;
+            settings.SigningSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         }
 
         settings.UpdatedAtUtc = DateTimeOffset.UtcNow;

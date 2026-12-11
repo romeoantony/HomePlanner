@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -44,9 +44,12 @@ export function SettingsDialog({
   const [categoryName, setCategoryName] = useState("");
   const [categoryColor, setCategoryColor] = useState("#0F766E");
   const [busy, setBusy] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
     setHouseholdName(authStatus.householdName);
     setPinEnabled(authStatus.isPinEnabled);
     setNewPin("");

@@ -50,6 +50,18 @@ public sealed class PinAuthTests
         var unlockedTasks = await client.GetAsync("/api/tasks");
         Assert.Equal(HttpStatusCode.OK, unlockedTasks.StatusCode);
 
+        // Renaming household while PIN remains enabled should succeed without re-entering PIN
+        var renameRes = await client.PutAsJsonAsync("/api/auth/settings", new UpdateHouseholdSettingsRequest(
+            "Updated Home Name",
+            true,
+            null,
+            null));
+        renameRes.EnsureSuccessStatusCode();
+        var renamePayload = await renameRes.Content.ReadFromJsonAsync<UnlockResponseDto>(JsonOptions);
+        Assert.NotNull(renamePayload);
+        Assert.Equal("Updated Home Name", renamePayload.Status.HouseholdName);
+        Assert.True(renamePayload.Status.IsPinEnabled);
+
         // Disable PIN using current PIN
         var disableRes = await client.PutAsJsonAsync("/api/auth/settings", new UpdateHouseholdSettingsRequest(
             null,

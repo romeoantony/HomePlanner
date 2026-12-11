@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -65,9 +65,17 @@ export function TaskFormDialog({
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [recurrenceDayOfMonth, setRecurrenceDayOfMonth] = useState<number>(1);
   const [saving, setSaving] = useState(false);
+  const wasOpenRef = useRef(false);
+  const lastTaskIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    const taskId = editingTask?.id ?? null;
+    const justOpened = open && !wasOpenRef.current;
+    const taskChangedWhileOpen = open && taskId !== lastTaskIdRef.current;
+    wasOpenRef.current = open;
+    lastTaskIdRef.current = taskId;
+
+    if (!justOpened && !taskChangedWhileOpen) return;
 
     if (editingTask) {
       setTitle(editingTask.title);
@@ -81,7 +89,11 @@ export function TaskFormDialog({
       setRecurrenceMode(editingTask.recurrenceMode);
       setRecurrenceFrequency(editingTask.recurrenceFrequency);
       setRecurrenceInterval(editingTask.recurrenceInterval || 1);
-      setRecurrenceDays(editingTask.recurrenceDays ?? []);
+      setRecurrenceDays(
+        editingTask.recurrenceDays && editingTask.recurrenceDays.length > 0
+          ? editingTask.recurrenceDays
+          : [new Date().getDay()]
+      );
       setRecurrenceDayOfMonth(editingTask.recurrenceDayOfMonth ?? 1);
     } else {
       setTitle("");
@@ -101,9 +113,12 @@ export function TaskFormDialog({
   }, [open, editingTask, defaultMemberId, categories]);
 
   const toggleWeekday = (day: number) => {
-    setRecurrenceDays((prev) =>
-      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b)
-    );
+    setRecurrenceDays((prev) => {
+      if (prev.includes(day)) {
+        return prev.length <= 1 ? prev : prev.filter((d) => d !== day);
+      }
+      return [...prev, day].sort((a, b) => a - b);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -48,7 +48,7 @@ try {
 finally {
     foreach ($proc in @($webProcess, $apiProcess)) {
         if ($proc -and -not $proc.HasExited) {
-            & taskkill.exe /PID $proc.Id /T /F | Out-Null
+            & taskkill.exe /PID $proc.Id /T /F 2>$null | Out-Null
         }
     }
 }

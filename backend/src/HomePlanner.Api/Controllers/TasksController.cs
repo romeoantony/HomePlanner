@@ -257,6 +257,11 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         task.RecurrenceDayOfMonth = request.RecurrenceDayOfMonth;
         task.AssignedMemberId = request.AssignedMemberId;
         task.CategoryId = request.CategoryId;
+        if (task.RecurrenceMode != RecurrenceMode.None && task.IsCompleted)
+        {
+            task.IsCompleted = false;
+            task.CompletedAtUtc = null;
+        }
         task.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);

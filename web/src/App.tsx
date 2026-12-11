@@ -54,7 +54,24 @@ function PlannerShell() {
     status: "active",
   });
 
-  const todayIso = getLocalTodayIso();
+  const [todayIso, setTodayIso] = useState(() => getLocalTodayIso());
+
+  useEffect(() => {
+    const refreshToday = () => {
+      const latest = getLocalTodayIso();
+      setTodayIso((prev) => (prev === latest ? prev : latest));
+    };
+
+    const timer = window.setInterval(refreshToday, 60_000);
+    window.addEventListener("focus", refreshToday);
+    document.addEventListener("visibilitychange", refreshToday);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshToday);
+      document.removeEventListener("visibilitychange", refreshToday);
+    };
+  }, []);
 
   const authQuery = useQuery({
     queryKey: ["auth-status"],
@@ -77,6 +94,13 @@ function PlannerShell() {
     queryFn: api.members.list,
     enabled: isUnlocked,
   });
+
+  useEffect(() => {
+    if (!membersQuery.isSuccess || !activeMemberId) return;
+    if (!membersQuery.data.some((m) => m.id === activeMemberId)) {
+      setActiveMemberId(null);
+    }
+  }, [membersQuery.isSuccess, membersQuery.data, activeMemberId, setActiveMemberId]);
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
@@ -170,74 +194,114 @@ function PlannerShell() {
   const categories = categoriesQuery.data ?? [];
 
   const handleSaveTask = async (payload: UpsertTaskPayload, existingId?: string) => {
-    if (existingId) {
-      await api.tasks.update(existingId, payload);
-      toast.success("Task updated");
-    } else {
-      await api.tasks.create(payload);
-      toast.success("Task added");
+    try {
+      if (existingId) {
+        await api.tasks.update(existingId, payload);
+        toast.success("Task updated");
+      } else {
+        await api.tasks.create(payload);
+        toast.success("Task added");
+      }
+      await invalidateAllPlannerData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save task");
+      throw err;
     }
-    await invalidateAllPlannerData();
   };
 
   const handleDeleteTask = async (taskId: string) => {
-    await api.tasks.remove(taskId);
-    toast.success("Task deleted");
-    await invalidateAllPlannerData();
+    try {
+      await api.tasks.remove(taskId);
+      toast.success("Task deleted");
+      await invalidateAllPlannerData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete task");
+      throw err;
+    }
   };
 
   const handleComplete = async (task: TaskItem) => {
-    const res = await api.tasks.complete(task.id, {
-      memberId: activeMemberId,
-      actionDate: todayIso,
-    });
-    await invalidateAllPlannerData();
-    toast.success(`Completed "${task.title}"`, {
-      action: res.completionId
-        ? {
-            label: "Undo",
-            onClick: () => {
-              void api.history.undo(res.completionId!).then(invalidateAllPlannerData);
-            },
-          }
-        : undefined,
-    });
+    try {
+      const res = await api.tasks.complete(task.id, {
+        memberId: activeMemberId,
+        actionDate: todayIso,
+      });
+      await invalidateAllPlannerData();
+      toast.success(`Completed "${task.title}"`, {
+        action: res.completionId
+          ? {
+              label: "Undo",
+              onClick: () => {
+                void api.history
+                  .undo(res.completionId!)
+                  .then(invalidateAllPlannerData)
+                  .catch((err) => {
+                    toast.error(err instanceof Error ? err.message : "Could not undo completion");
+                  });
+              },
+            }
+          : undefined,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not complete task");
+    }
   };
 
   const handleSkip = async (task: TaskItem) => {
-    const res = await api.tasks.skip(task.id, {
-      memberId: activeMemberId,
-      actionDate: todayIso,
-    });
-    await invalidateAllPlannerData();
-    toast(`Skipped "${task.title}"`, {
-      action: res.completionId
-        ? {
-            label: "Undo",
-            onClick: () => {
-              void api.history.undo(res.completionId!).then(invalidateAllPlannerData);
-            },
-          }
-        : undefined,
-    });
+    try {
+      const res = await api.tasks.skip(task.id, {
+        memberId: activeMemberId,
+        actionDate: todayIso,
+      });
+      await invalidateAllPlannerData();
+      toast(`Skipped "${task.title}"`, {
+        action: res.completionId
+          ? {
+              label: "Undo",
+              onClick: () => {
+                void api.history
+                  .undo(res.completionId!)
+                  .then(invalidateAllPlannerData)
+                  .catch((err) => {
+                    toast.error(err instanceof Error ? err.message : "Could not undo skip");
+                  });
+              },
+            }
+          : undefined,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not skip task");
+    }
   };
 
   const handleReopen = async (task: TaskItem) => {
-    await api.tasks.reopen(task.id);
-    await invalidateAllPlannerData();
-    toast.success(`Reopened "${task.title}"`);
+    try {
+      await api.tasks.reopen(task.id);
+      await invalidateAllPlannerData();
+      toast.success(`Reopened "${task.title}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not reopen task");
+    }
   };
 
   const handleMoveToToday = async (task: TaskItem) => {
-    await api.tasks.reschedule(task.id, todayIso);
-    await invalidateAllPlannerData();
-    toast.success(`Moved "${task.title}" to Today`);
+    try {
+      await api.tasks.reschedule(task.id, todayIso);
+      await invalidateAllPlannerData();
+      toast.success(`Moved "${task.title}" to Today`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not move task to Today");
+    }
   };
 
   const handleUndoHistory = async (completionId: string) => {
-    await api.history.undo(completionId);
-    await invalidateAllPlannerData();
-    toast.success("Completion undone");
+    try {
+      await api.history.undo(completionId);
+      await invalidateAllPlannerData();
+      toast.success("Completion undone");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not undo completion");
+    }
   };
 
   const openNewTaskModal = () => {
