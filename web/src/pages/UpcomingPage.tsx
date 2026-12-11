@@ -7,6 +7,7 @@ import type { TaskItem, UpcomingDay } from "@/types/planner";
 interface UpcomingPageProps {
   days: UpcomingDay[] | undefined;
   isLoading: boolean;
+  pendingTaskIds?: ReadonlySet<string>;
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
   onEdit: (task: TaskItem) => void;
@@ -15,6 +16,7 @@ interface UpcomingPageProps {
 export function UpcomingPage({
   days,
   isLoading,
+  pendingTaskIds,
   onComplete,
   onSkip,
   onEdit,
@@ -62,6 +64,8 @@ export function UpcomingPage({
                     key={`${day.date}-${item.task.id}`}
                     task={item.task}
                     isProjected={item.isProjectedOccurrence}
+                    hideDueDate
+                    isPending={pendingTaskIds?.has(item.task.id) ?? false}
                     onComplete={onComplete}
                     onSkip={onSkip}
                     onEdit={onEdit}

@@ -19,6 +19,7 @@ interface AllTasksPageProps {
   isLoading: boolean;
   categories: Category[];
   filters: AllTasksFilters;
+  pendingTaskIds?: ReadonlySet<string>;
   onFiltersChange: (next: AllTasksFilters) => void;
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
@@ -31,6 +32,7 @@ export function AllTasksPage({
   isLoading,
   categories,
   filters,
+  pendingTaskIds,
   onFiltersChange,
   onComplete,
   onSkip,
@@ -135,6 +137,7 @@ export function AllTasksPage({
               key={task.id}
               task={task}
               isOverdue={!task.isCompleted && !!task.dueDate && task.dueDate < todayIso}
+              isPending={pendingTaskIds?.has(task.id) ?? false}
               onComplete={onComplete}
               onSkip={onSkip}
               onReopen={onReopen}

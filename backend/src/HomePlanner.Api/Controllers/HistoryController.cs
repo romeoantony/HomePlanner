@@ -138,6 +138,7 @@ public sealed class HistoryController(AppDbContext db, PlannerSyncNotifier notif
         var latestCompletionId = await db.TaskCompletions
             .Where(c => c.TaskItemId == completion.TaskItemId)
             .OrderByDescending(c => c.CompletedAtUtc)
+            .ThenByDescending(c => c.Id)
             .Select(c => c.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
