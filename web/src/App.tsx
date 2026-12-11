@@ -6,8 +6,12 @@ import {
   CheckSquare,
   Home,
   ListTodo,
+  Menu,
   Plus,
+  Receipt,
   Settings,
+  ShoppingCart,
+  StickyNote,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -23,12 +27,15 @@ import { api, setStoredToken, setUnauthorizedHandler } from "@/lib/apiClient";
 import { getLocalTodayIso } from "@/lib/dateUtils";
 import { cn } from "@/lib/utils";
 import { AllTasksPage, type AllTasksFilters } from "@/pages/AllTasksPage";
+import { BillsPage } from "@/pages/BillsPage";
 import { HistoryPage } from "@/pages/HistoryPage";
+import { NotesPage } from "@/pages/NotesPage";
+import { ShoppingPage } from "@/pages/ShoppingPage";
 import { TodayPage } from "@/pages/TodayPage";
 import { UpcomingPage } from "@/pages/UpcomingPage";
-import type { TaskItem, UpsertTaskPayload } from "@/types/planner";
+import type { BillFrequency, BillReminder, TaskItem, UpsertTaskPayload } from "@/types/planner";
 
-type NavTab = "today" | "upcoming" | "all" | "history";
+type NavTab = "today" | "upcoming" | "all" | "history" | "shopping" | "notes" | "bills";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,10 +50,12 @@ function PlannerShell() {
   const qc = useQueryClient();
   const { activeMemberId, setActiveMemberId } = useMemberFilter();
   const [tab, setTab] = useState<NavTab>("today");
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(() => new Set());
+  const [notesSearch, setNotesSearch] = useState("");
   const [allFilters, setAllFilters] = useState<AllTasksFilters>({
     search: "",
     categoryId: "",
@@ -92,7 +101,7 @@ function PlannerShell() {
 
   const membersQuery = useQuery({
     queryKey: ["members"],
-    queryFn: api.members.list,
+    queryFn: () => api.members.list(false),
     enabled: isUnlocked,
   });
 
@@ -148,6 +157,24 @@ function PlannerShell() {
     enabled: isUnlocked && tab === "history",
   });
 
+  const shoppingQuery = useQuery({
+    queryKey: ["shopping"],
+    queryFn: api.shopping.list,
+    enabled: isUnlocked && tab === "shopping",
+  });
+
+  const notesQuery = useQuery({
+    queryKey: ["notes", notesSearch],
+    queryFn: () => api.notes.list(notesSearch),
+    enabled: isUnlocked && tab === "notes",
+  });
+
+  const billsQuery = useQuery({
+    queryKey: ["bills"],
+    queryFn: () => api.bills.overview(false),
+    enabled: isUnlocked && tab === "bills",
+  });
+
   const invalidateAllPlannerData = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["tasks"] }),
@@ -155,6 +182,9 @@ function PlannerShell() {
       qc.invalidateQueries({ queryKey: ["members"] }),
       qc.invalidateQueries({ queryKey: ["categories"] }),
       qc.invalidateQueries({ queryKey: ["auth-status"] }),
+      qc.invalidateQueries({ queryKey: ["shopping"] }),
+      qc.invalidateQueries({ queryKey: ["notes"] }),
+      qc.invalidateQueries({ queryKey: ["bills"] }),
     ]);
   };
 
@@ -344,18 +374,31 @@ function PlannerShell() {
     setTaskModalOpen(true);
   };
 
-  const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  const selectTab = (next: NavTab) => {
+    setTab(next);
+    setMobileMoreOpen(false);
+  };
+
+  const plannerNav: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: "today", label: "Today", icon: CheckSquare },
     { id: "upcoming", label: "Upcoming", icon: CalendarDays },
     { id: "all", label: "All Tasks", icon: ListTodo },
     { id: "history", label: "History", icon: BarChart3 },
   ];
 
+  const hubNav: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: "shopping", label: "Shopping", icon: ShoppingCart },
+    { id: "notes", label: "Notes", icon: StickyNote },
+    { id: "bills", label: "Bills", icon: Receipt },
+  ];
+
+  const isSecondaryPlannerTab = tab === "upcoming" || tab === "all" || tab === "history";
+
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:border-r md:border-border md:bg-card md:p-4 md:justify-between shrink-0">
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Home className="h-5 w-5" />
@@ -383,28 +426,63 @@ function PlannerShell() {
             New Task / Routine
           </Button>
 
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
-                    active
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Planner
+              </p>
+              <nav className="space-y-1">
+                {plannerNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Home Hub
+              </p>
+              <nav className="space-y-1">
+                {hubNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
         </div>
 
         <div className="space-y-3 border-t border-border pt-4">
@@ -520,18 +598,231 @@ function PlannerShell() {
             onUndo={handleUndoHistory}
           />
         )}
+
+        {tab === "shopping" && (
+          <ShoppingPage
+            items={shoppingQuery.data}
+            isLoading={shoppingQuery.isLoading}
+            onAdd={async (payload) => {
+              try {
+                await api.shopping.create({ ...payload, addedByMemberId: activeMemberId });
+                await qc.invalidateQueries({ queryKey: ["shopping"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not add item");
+              }
+            }}
+            onToggle={async (id) => {
+              try {
+                await api.shopping.toggle(id);
+                await qc.invalidateQueries({ queryKey: ["shopping"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not update item");
+              }
+            }}
+            onDelete={async (id) => {
+              try {
+                await api.shopping.remove(id);
+                await qc.invalidateQueries({ queryKey: ["shopping"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not remove item");
+              }
+            }}
+            onClearChecked={async () => {
+              try {
+                await api.shopping.clearChecked();
+                await qc.invalidateQueries({ queryKey: ["shopping"] });
+                toast.success("Cleared checked items");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not clear checked items");
+              }
+            }}
+          />
+        )}
+
+        {tab === "notes" && (
+          <NotesPage
+            notes={notesQuery.data}
+            isLoading={notesQuery.isLoading}
+            search={notesSearch}
+            onSearchChange={setNotesSearch}
+            onSave={async (payload, existingId) => {
+              try {
+                if (existingId) {
+                  await api.notes.update(existingId, { ...payload, updatedByMemberId: activeMemberId });
+                  toast.success("Note updated");
+                } else {
+                  await api.notes.create({ ...payload, updatedByMemberId: activeMemberId });
+                  toast.success("Note saved");
+                }
+                await qc.invalidateQueries({ queryKey: ["notes"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not save note");
+                throw err;
+              }
+            }}
+            onTogglePin={async (id) => {
+              try {
+                await api.notes.togglePin(id);
+                await qc.invalidateQueries({ queryKey: ["notes"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not pin note");
+              }
+            }}
+            onDelete={async (id) => {
+              try {
+                await api.notes.remove(id);
+                await qc.invalidateQueries({ queryKey: ["notes"] });
+                toast.success("Note deleted");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not delete note");
+              }
+            }}
+          />
+        )}
+
+        {tab === "bills" && (
+          <BillsPage
+            overview={billsQuery.data}
+            todayIso={todayIso}
+            members={members}
+            defaultMemberId={activeMemberId}
+            isLoading={billsQuery.isLoading}
+            onSave={async (
+              payload: {
+                title: string;
+                vendorOrNotes: string | null;
+                amount: number | null;
+                currencySymbol: string;
+                frequency: BillFrequency;
+                interval: number;
+                nextDueDate: string;
+                autoPay: boolean;
+                assignedMemberId: string | null;
+              },
+              existingId?: string
+            ) => {
+              try {
+                if (existingId) {
+                  await api.bills.update(existingId, payload);
+                  toast.success("Bill updated");
+                } else {
+                  await api.bills.create(payload);
+                  toast.success("Bill added");
+                }
+                await qc.invalidateQueries({ queryKey: ["bills"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not save bill");
+                throw err;
+              }
+            }}
+            onPay={async (bill: BillReminder) => {
+              try {
+                const res = await api.bills.pay(bill.id, {
+                  memberId: activeMemberId,
+                  paidDate: todayIso,
+                  paidAmount: bill.amount,
+                });
+                await qc.invalidateQueries({ queryKey: ["bills"] });
+                toast.success(`Paid "${bill.title}"`, {
+                  action: {
+                    label: "Undo",
+                    onClick: () => {
+                      void api.bills
+                        .undoPayment(res.payment.id)
+                        .then(() => qc.invalidateQueries({ queryKey: ["bills"] }))
+                        .catch((err) => {
+                          toast.error(err instanceof Error ? err.message : "Could not undo payment");
+                        });
+                    },
+                  },
+                });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not record payment");
+              }
+            }}
+            onDelete={async (id) => {
+              try {
+                await api.bills.remove(id);
+                await qc.invalidateQueries({ queryKey: ["bills"] });
+                toast.success("Bill deleted");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not delete bill");
+              }
+            }}
+            onUndoPayment={async (paymentId) => {
+              try {
+                await api.bills.undoPayment(paymentId);
+                await qc.invalidateQueries({ queryKey: ["bills"] });
+                toast.success("Payment undone");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not undo payment");
+              }
+            }}
+          />
+        )}
       </main>
 
+      {/* Mobile More Popover */}
+      {mobileMoreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/25"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="absolute bottom-14 right-3 w-52 rounded-2xl border border-border bg-card p-2 shadow-xl space-y-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {[
+              { id: "upcoming" as const, label: "Upcoming 7 Days", icon: CalendarDays },
+              { id: "all" as const, label: "All Tasks & Filters", icon: ListTodo },
+              { id: "history" as const, label: "History & Stats", icon: BarChart3 },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectTab(item.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium cursor-pointer",
+                    tab === item.id ? "bg-primary/10 text-primary" : "hover:bg-secondary"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-secondary cursor-pointer border-t border-border pt-2.5 mt-1"
+            >
+              <Settings className="h-4 w-4" />
+              <span>Household Settings</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Bottom Nav */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 backdrop-blur">
-        {navItems.map((item) => {
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur">
+        {[
+          { id: "today" as const, label: "Today", icon: CheckSquare },
+          { id: "shopping" as const, label: "Shopping", icon: ShoppingCart },
+          { id: "notes" as const, label: "Notes", icon: StickyNote },
+          { id: "bills" as const, label: "Bills", icon: Receipt },
+        ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => selectTab(item.id)}
               className={cn(
                 "flex flex-col items-center justify-center py-2 text-[11px] font-medium cursor-pointer",
                 active ? "text-primary" : "text-muted-foreground"
@@ -542,6 +833,17 @@ function PlannerShell() {
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen((v) => !v)}
+          className={cn(
+            "flex flex-col items-center justify-center py-2 text-[11px] font-medium cursor-pointer",
+            isSecondaryPlannerTab || mobileMoreOpen ? "text-primary" : "text-muted-foreground"
+          )}
+        >
+          <Menu className="h-4 w-4 mb-0.5" />
+          <span>More</span>
+        </button>
       </nav>
 
       <TaskFormDialog
@@ -559,7 +861,6 @@ function PlannerShell() {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         authStatus={authStatus}
-        members={members}
         categories={categories}
         onChanged={invalidateAllPlannerData}
         onLockNow={() => {

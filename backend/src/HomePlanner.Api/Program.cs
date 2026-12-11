@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using HomePlanner.Api.Hubs;
 using HomePlanner.Api.Infrastructure.Auth;
 using HomePlanner.Api.Infrastructure.Data;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,6 +67,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
 app.UseCors("LanCors");
 app.MapControllers();
 app.MapHub<PlannerHub>("/hubs/planner");

@@ -16,6 +16,8 @@ dist-ssr/
 *.tsbuildinfo
 
 # Env / OS
+certs/
+logs/
 .env
 .env.*
 !.env.example

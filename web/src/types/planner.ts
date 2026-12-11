@@ -132,3 +132,70 @@ export interface HistoryStats {
   memberBreakdown: MemberStat[];
   routineBreakdown: RoutineStat[];
 }
+
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  quantity: string | null;
+  aisleOrCategory: string;
+  isChecked: boolean;
+  addedByMemberId: string | null;
+  addedByMemberName: string | null;
+  addedByMemberEmoji: string | null;
+  checkedAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface HomeNote {
+  id: string;
+  title: string;
+  content: string;
+  bookmarkUrl: string | null;
+  tag: string | null;
+  isPinned: boolean;
+  updatedByMemberId: string | null;
+  updatedByMemberName: string | null;
+  updatedByMemberEmoji: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export type BillFrequency = "OneOff" | "Weekly" | "Monthly" | "Quarterly" | "Yearly";
+
+export interface BillReminder {
+  id: string;
+  title: string;
+  vendorOrNotes: string | null;
+  amount: number | null;
+  currencySymbol: string;
+  frequency: BillFrequency;
+  interval: number;
+  nextDueDate: string;
+  autoPay: boolean;
+  isArchived: boolean;
+  assignedMemberId: string | null;
+  assignedMemberName: string | null;
+  assignedMemberEmoji: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface BillPayment {
+  id: string;
+  billReminderId: string;
+  billTitle: string;
+  currencySymbol: string;
+  paidAmount: number | null;
+  dueDateForCycle: string;
+  paidDate: string;
+  paidAtUtc: string;
+  paidByMemberId: string | null;
+  paidByMemberName: string | null;
+  paidByMemberEmoji: string | null;
+  notes: string | null;
+}
+
+export interface BillsOverview {
+  bills: BillReminder[];
+  recentPayments: BillPayment[];
+}

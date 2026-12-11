@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/HomePlanner.Api/HomePlanner.Api.csproj" />
+    <Project Path="src/HomePlanner.Proxy/HomePlanner.Proxy.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/HomePlanner.Api.Tests/HomePlanner.Api.Tests.csproj" />

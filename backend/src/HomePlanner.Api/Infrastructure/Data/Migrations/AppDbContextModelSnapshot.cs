@@ -17,6 +17,104 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("BillReminderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("DueDateForCycle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PaidAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaidAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PaidByMemberId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("PaidDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaidByMemberId");
+
+                    b.HasIndex("BillReminderId", "PaidAtUtc");
+
+                    b.ToTable("BillPayments");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AssignedMemberId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AutoPay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrencySymbol")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Interval")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("NextDueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VendorOrNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedMemberId");
+
+                    b.HasIndex("IsArchived", "NextDueDate");
+
+                    b.ToTable("BillReminders");
+                });
+
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -50,6 +148,53 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.HasIndex("SortOrder");
 
                     b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.HomeNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BookmarkUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tag")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UpdatedByMemberId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedByMemberId");
+
+                    b.HasIndex("IsPinned", "UpdatedAtUtc");
+
+                    b.ToTable("HomeNotes");
                 });
 
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.HouseholdMember", b =>
@@ -124,6 +269,48 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("HouseholdSettings");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.ShoppingItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AddedByMemberId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AisleOrCategory")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CheckedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsChecked")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Quantity")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddedByMemberId");
+
+                    b.HasIndex("IsChecked", "AisleOrCategory");
+
+                    b.ToTable("ShoppingItems");
                 });
 
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.TaskCompletion", b =>
@@ -240,6 +427,54 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.ToTable("Tasks");
                 });
 
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillPayment", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.BillReminder", "BillReminder")
+                        .WithMany("Payments")
+                        .HasForeignKey("BillReminderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "PaidByMember")
+                        .WithMany()
+                        .HasForeignKey("PaidByMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("BillReminder");
+
+                    b.Navigation("PaidByMember");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillReminder", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "AssignedMember")
+                        .WithMany()
+                        .HasForeignKey("AssignedMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AssignedMember");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.HomeNote", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "UpdatedByMember")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("UpdatedByMember");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.ShoppingItem", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "AddedByMember")
+                        .WithMany()
+                        .HasForeignKey("AddedByMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AddedByMember");
+                });
+
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.TaskCompletion", b =>
                 {
                     b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "CompletedByMember")
@@ -273,6 +508,11 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.Navigation("AssignedMember");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillReminder", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.Category", b =>
