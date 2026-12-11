@@ -90,6 +90,7 @@ export function TodayPage({
               <TaskCard
                 key={task.id}
                 task={task}
+                todayIso={data.today}
                 isOverdue
                 isPending={pendingTaskIds?.has(task.id) ?? false}
                 onComplete={onComplete}
@@ -138,6 +139,7 @@ export function TodayPage({
                     <TaskCard
                       key={task.id}
                       task={task}
+                      todayIso={data.today}
                       isPending={pendingTaskIds?.has(task.id) ?? false}
                       onComplete={onComplete}
                       onSkip={onSkip}

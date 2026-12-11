@@ -30,12 +30,19 @@ builder.Services.AddSignalR(options =>
     options.AddFilter<PlannerHubPinFilter>();
 });
 
+var configuredOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()?
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim().TrimEnd('/'))
+    .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("LanCors", policy =>
     {
         policy
-            .SetIsOriginAllowed(IsAllowedLanOrigin)
+            .SetIsOriginAllowed(origin => IsAllowedLanOrigin(origin, configuredOrigins))
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -65,7 +72,7 @@ app.MapHub<PlannerHub>("/hubs/planner");
 
 app.Run();
 
-static bool IsAllowedLanOrigin(string origin)
+static bool IsAllowedLanOrigin(string origin, IReadOnlySet<string> configuredOrigins)
 {
     if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
         return false;
@@ -73,21 +80,47 @@ static bool IsAllowedLanOrigin(string origin)
     if (uri.Scheme is not ("http" or "https"))
         return false;
 
-    var host = uri.Host;
+    var normalizedOrigin = origin.TrimEnd('/');
+    if (configuredOrigins.Contains(normalizedOrigin))
+        return true;
+
+    var host = uri.Host.Trim('[', ']');
     if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-        host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+        host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".lan", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".home", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".arpa", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
     {
         return true;
     }
 
-    if (!IPAddress.TryParse(host, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-        return false;
+    if (IPAddress.TryParse(host, out var ip))
+    {
+        if (IPAddress.IsLoopback(ip))
+            return true;
 
-    var bytes = ip.GetAddressBytes();
-    return bytes[0] == 10
-           || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-           || (bytes[0] == 192 && bytes[1] == 168);
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            var v6 = ip.GetAddressBytes();
+            var isUniqueLocal = (v6[0] & 0xFE) == 0xFC;
+            return ip.IsIPv6LinkLocal || isUniqueLocal;
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var bytes = ip.GetAddressBytes();
+            return bytes[0] == 10
+                   || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                   || (bytes[0] == 192 && bytes[1] == 168);
+        }
+
+        return false;
+    }
+
+    // Allow single-label LAN hostnames (e.g. http://homeplanner:5173 or http://desktop-pc:5173)
+    return !host.Contains('.');
 }
 
 public partial class Program;

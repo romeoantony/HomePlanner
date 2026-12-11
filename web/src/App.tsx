@@ -486,6 +486,7 @@ function PlannerShell() {
         {tab === "upcoming" && (
           <UpcomingPage
             days={upcomingQuery.data}
+            todayIso={todayIso}
             isLoading={upcomingQuery.isLoading}
             pendingTaskIds={pendingTaskIds}
             onComplete={handleComplete}
@@ -498,6 +499,7 @@ function PlannerShell() {
           <AllTasksPage
             tasks={allTasksQuery.data}
             isLoading={allTasksQuery.isLoading}
+            todayIso={todayIso}
             categories={categories}
             filters={allFilters}
             pendingTaskIds={pendingTaskIds}
@@ -513,6 +515,7 @@ function PlannerShell() {
           <HistoryPage
             entries={historyQuery.data}
             stats={statsQuery.data}
+            todayIso={todayIso}
             isLoading={historyQuery.isLoading || statsQuery.isLoading}
             onUndo={handleUndoHistory}
           />

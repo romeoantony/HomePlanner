@@ -8,6 +8,7 @@ import type { TaskItem } from "@/types/planner";
 
 interface TaskCardProps {
   task: TaskItem;
+  todayIso?: string;
   isOverdue?: boolean;
   isProjected?: boolean;
   hideDueDate?: boolean;
@@ -27,6 +28,7 @@ const PRIORITY_STYLES: Record<TaskItem["priority"], string> = {
 
 export function TaskCard({
   task,
+  todayIso,
   isOverdue = false,
   isProjected = false,
   hideDueDate = false,
@@ -145,7 +147,7 @@ export function TaskCard({
                 isOverdue ? "bg-rose-100 text-rose-700 font-medium" : "bg-secondary"
               )}
             >
-              {formatFriendlyDate(task.dueDate)}
+              {formatFriendlyDate(task.dueDate, todayIso)}
             </span>
           )}
         </div>

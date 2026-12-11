@@ -17,6 +17,7 @@ export interface AllTasksFilters {
 interface AllTasksPageProps {
   tasks: TaskItem[] | undefined;
   isLoading: boolean;
+  todayIso?: string;
   categories: Category[];
   filters: AllTasksFilters;
   pendingTaskIds?: ReadonlySet<string>;
@@ -30,6 +31,7 @@ interface AllTasksPageProps {
 export function AllTasksPage({
   tasks,
   isLoading,
+  todayIso = getLocalTodayIso(),
   categories,
   filters,
   pendingTaskIds,
@@ -39,7 +41,6 @@ export function AllTasksPage({
   onReopen,
   onEdit,
 }: AllTasksPageProps) {
-  const todayIso = getLocalTodayIso();
 
   return (
     <div className="space-y-5">
@@ -136,6 +137,7 @@ export function AllTasksPage({
             <TaskCard
               key={task.id}
               task={task}
+              todayIso={todayIso}
               isOverdue={!task.isCompleted && !!task.dueDate && task.dueDate < todayIso}
               isPending={pendingTaskIds?.has(task.id) ?? false}
               onComplete={onComplete}
