@@ -46,6 +46,7 @@ function PlannerShell() {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(() => new Set());
   const [allFilters, setAllFilters] = useState<AllTasksFilters>({
     search: "",
     categoryId: "",
@@ -220,78 +221,107 @@ function PlannerShell() {
     }
   };
 
-  const handleComplete = async (task: TaskItem) => {
+  const runTaskMutation = async (taskId: string, action: () => Promise<void>) => {
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(taskId);
+      return next;
+    });
     try {
-      const res = await api.tasks.complete(task.id, {
-        memberId: activeMemberId,
-        actionDate: todayIso,
+      await action();
+    } finally {
+      setPendingTaskIds((prev) => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
       });
-      await invalidateAllPlannerData();
-      toast.success(`Completed "${task.title}"`, {
-        action: res.completionId
-          ? {
-              label: "Undo",
-              onClick: () => {
-                void api.history
-                  .undo(res.completionId!)
-                  .then(invalidateAllPlannerData)
-                  .catch((err) => {
-                    toast.error(err instanceof Error ? err.message : "Could not undo completion");
-                  });
-              },
-            }
-          : undefined,
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not complete task");
     }
+  };
+
+  const handleComplete = async (task: TaskItem) => {
+    if (pendingTaskIds.has(task.id)) return;
+    await runTaskMutation(task.id, async () => {
+      try {
+        const res = await api.tasks.complete(task.id, {
+          memberId: activeMemberId,
+          actionDate: todayIso,
+        });
+        await invalidateAllPlannerData();
+        toast.success(`Completed "${task.title}"`, {
+          action: res.completionId
+            ? {
+                label: "Undo",
+                onClick: () => {
+                  void api.history
+                    .undo(res.completionId!)
+                    .then(invalidateAllPlannerData)
+                    .catch((err) => {
+                      toast.error(err instanceof Error ? err.message : "Could not undo completion");
+                    });
+                },
+              }
+            : undefined,
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not complete task");
+      }
+    });
   };
 
   const handleSkip = async (task: TaskItem) => {
-    try {
-      const res = await api.tasks.skip(task.id, {
-        memberId: activeMemberId,
-        actionDate: todayIso,
-      });
-      await invalidateAllPlannerData();
-      toast(`Skipped "${task.title}"`, {
-        action: res.completionId
-          ? {
-              label: "Undo",
-              onClick: () => {
-                void api.history
-                  .undo(res.completionId!)
-                  .then(invalidateAllPlannerData)
-                  .catch((err) => {
-                    toast.error(err instanceof Error ? err.message : "Could not undo skip");
-                  });
-              },
-            }
-          : undefined,
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not skip task");
-    }
+    if (pendingTaskIds.has(task.id)) return;
+    await runTaskMutation(task.id, async () => {
+      try {
+        const res = await api.tasks.skip(task.id, {
+          memberId: activeMemberId,
+          actionDate: todayIso,
+        });
+        await invalidateAllPlannerData();
+        toast(`Skipped "${task.title}"`, {
+          action: res.completionId
+            ? {
+                label: "Undo",
+                onClick: () => {
+                  void api.history
+                    .undo(res.completionId!)
+                    .then(invalidateAllPlannerData)
+                    .catch((err) => {
+                      toast.error(err instanceof Error ? err.message : "Could not undo skip");
+                    });
+                },
+              }
+            : undefined,
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not skip task");
+      }
+    });
   };
 
   const handleReopen = async (task: TaskItem) => {
-    try {
-      await api.tasks.reopen(task.id);
-      await invalidateAllPlannerData();
-      toast.success(`Reopened "${task.title}"`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not reopen task");
-    }
+    if (pendingTaskIds.has(task.id)) return;
+    await runTaskMutation(task.id, async () => {
+      try {
+        await api.tasks.reopen(task.id);
+        await invalidateAllPlannerData();
+        toast.success(`Reopened "${task.title}"`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not reopen task");
+      }
+    });
   };
 
   const handleMoveToToday = async (task: TaskItem) => {
-    try {
-      await api.tasks.reschedule(task.id, todayIso);
-      await invalidateAllPlannerData();
-      toast.success(`Moved "${task.title}" to Today`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not move task to Today");
-    }
+    if (pendingTaskIds.has(task.id)) return;
+    await runTaskMutation(task.id, async () => {
+      try {
+        await api.tasks.reschedule(task.id, todayIso);
+        await invalidateAllPlannerData();
+        toast.success(`Moved "${task.title}" to Today`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not move task to Today");
+      }
+    });
   };
 
   const handleUndoHistory = async (completionId: string) => {
@@ -444,6 +474,7 @@ function PlannerShell() {
           <TodayPage
             data={todayQuery.data}
             isLoading={todayQuery.isLoading}
+            pendingTaskIds={pendingTaskIds}
             onComplete={handleComplete}
             onSkip={handleSkip}
             onMoveToToday={handleMoveToToday}
@@ -456,6 +487,7 @@ function PlannerShell() {
           <UpcomingPage
             days={upcomingQuery.data}
             isLoading={upcomingQuery.isLoading}
+            pendingTaskIds={pendingTaskIds}
             onComplete={handleComplete}
             onSkip={handleSkip}
             onEdit={openEditTaskModal}
@@ -468,6 +500,7 @@ function PlannerShell() {
             isLoading={allTasksQuery.isLoading}
             categories={categories}
             filters={allFilters}
+            pendingTaskIds={pendingTaskIds}
             onFiltersChange={setAllFilters}
             onComplete={handleComplete}
             onSkip={handleSkip}

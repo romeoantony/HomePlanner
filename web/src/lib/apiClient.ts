@@ -19,7 +19,8 @@ export function getApiBaseUrl(): string {
   if (configured && configured.trim().length > 0) {
     return configured.replace(/\/+$/, "");
   }
-  const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
+  const rawHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
+  const host = rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost;
   return `http://${host}:5000`;
 }
 
@@ -81,8 +82,15 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (!response.ok) {
     let errorMessage = `Request failed (${response.status})`;
     try {
-      const data = (await response.json()) as { error?: string; title?: string };
-      errorMessage = data.error ?? data.title ?? errorMessage;
+      const data = (await response.json()) as {
+        error?: string;
+        title?: string;
+        errors?: Record<string, string[]>;
+      };
+      const firstValidationError = data.errors
+        ? Object.values(data.errors).flat().find((msg) => msg.trim().length > 0)
+        : undefined;
+      errorMessage = data.error ?? firstValidationError ?? data.title ?? errorMessage;
     } catch {
       // ignore non-json error bodies
     }

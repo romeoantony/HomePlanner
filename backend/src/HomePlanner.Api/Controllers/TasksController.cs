@@ -365,6 +365,9 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         if (isSkipped && task.RecurrenceMode == RecurrenceMode.None)
             return BadRequest(new { error = "Only recurring tasks can be skipped." });
 
+        if (!isSkipped && task.RecurrenceMode == RecurrenceMode.None && task.IsCompleted)
+            return Conflict(new { error = "Task is already completed." });
+
         if (request?.MemberId is { } memberId && !await db.Members.AnyAsync(m => m.Id == memberId, cancellationToken))
             return BadRequest(new { error = "Selected household member was not found." });
 

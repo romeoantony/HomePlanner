@@ -106,11 +106,16 @@ public sealed class TasksApiTests
         Assert.NotNull(todayAfterUndo);
         Assert.Contains(todayAfterUndo.TodayTasks, t => t.Id == routineTask.Id);
 
-        // Complete one-off task, then convert it to a recurring routine -> should become active again
+        // Complete one-off task, then verify duplicate completion returns Conflict
         var completeOneOff = await client.PostAsJsonAsync(
             $"/api/tasks/{overdueTask.Id}/complete",
             new CompleteTaskRequest(member.Id, today, null));
         completeOneOff.EnsureSuccessStatusCode();
+
+        var duplicateComplete = await client.PostAsJsonAsync(
+            $"/api/tasks/{overdueTask.Id}/complete",
+            new CompleteTaskRequest(member.Id, today, null));
+        Assert.Equal(HttpStatusCode.Conflict, duplicateComplete.StatusCode);
 
         var convertRes = await client.PutAsJsonAsync($"/api/tasks/{overdueTask.Id}", new UpsertTaskRequest(
             overdueTask.Title,
