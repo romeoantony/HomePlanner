@@ -49,4 +49,64 @@ public static class ContractMapping
             task.Category?.Icon,
             task.CreatedAtUtc,
             task.UpdatedAtUtc);
+
+    public static ShoppingItemDto ToDto(this ShoppingItem item) =>
+        new(
+            item.Id,
+            item.Name,
+            item.Quantity,
+            item.AisleOrCategory,
+            item.IsChecked,
+            item.AddedByMemberId,
+            item.AddedByMember?.Name,
+            item.AddedByMember?.AvatarEmoji,
+            item.CheckedAtUtc,
+            item.CreatedAtUtc);
+
+    public static HomeNoteDto ToDto(this HomeNote note) =>
+        new(
+            note.Id,
+            note.Title,
+            note.Content,
+            note.BookmarkUrl,
+            note.Tag,
+            note.IsPinned,
+            note.UpdatedByMemberId,
+            note.UpdatedByMember?.Name,
+            note.UpdatedByMember?.AvatarEmoji,
+            note.CreatedAtUtc,
+            note.UpdatedAtUtc);
+
+    public static BillReminderDto ToDto(this BillReminder bill) =>
+        new(
+            bill.Id,
+            bill.Title,
+            bill.VendorOrNotes,
+            bill.Amount,
+            bill.CurrencySymbol,
+            bill.Frequency,
+            bill.Interval,
+            bill.NextDueDate,
+            bill.AutoPay,
+            bill.IsArchived,
+            bill.AssignedMemberId,
+            bill.AssignedMember?.Name,
+            bill.AssignedMember?.AvatarEmoji,
+            bill.CreatedAtUtc,
+            bill.UpdatedAtUtc);
+
+    public static BillPaymentDto ToDto(this BillPayment payment) =>
+        new(
+            payment.Id,
+            payment.BillReminderId,
+            payment.BillReminder.Title,
+            payment.BillReminder.CurrencySymbol,
+            payment.PaidAmount,
+            payment.DueDateForCycle,
+            payment.PaidDate,
+            payment.PaidAtUtc,
+            payment.PaidByMemberId,
+            payment.PaidByMember?.Name,
+            payment.PaidByMember?.AvatarEmoji,
+            payment.Notes);
 }

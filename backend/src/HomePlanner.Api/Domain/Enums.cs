@@ -28,3 +28,12 @@ public enum RecurrenceFrequency
     Weekly = 1,
     Monthly = 2
 }
+
+public enum BillFrequency
+{
+    OneOff = 0,
+    Weekly = 1,
+    Monthly = 2,
+    Quarterly = 3,
+    Yearly = 4
+}

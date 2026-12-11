@@ -12,6 +12,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<TaskCompletion> TaskCompletions => Set<TaskCompletion>();
+    public DbSet<ShoppingItem> ShoppingItems => Set<ShoppingItem>();
+    public DbSet<HomeNote> HomeNotes => Set<HomeNote>();
+    public DbSet<BillReminder> BillReminders => Set<BillReminder>();
+    public DbSet<BillPayment> BillPayments => Set<BillPayment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -90,6 +94,68 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasOne(x => x.CompletedByMember)
                 .WithMany(m => m.Completions)
                 .HasForeignKey(x => x.CompletedByMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ShoppingItem>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Quantity).HasMaxLength(40);
+            entity.Property(x => x.AisleOrCategory).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => new { x.IsChecked, x.AisleOrCategory });
+
+            entity.HasOne(x => x.AddedByMember)
+                .WithMany()
+                .HasForeignKey(x => x.AddedByMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<HomeNote>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Content).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.BookmarkUrl).HasMaxLength(500);
+            entity.Property(x => x.Tag).HasMaxLength(40);
+            entity.HasIndex(x => new { x.IsPinned, x.UpdatedAtUtc });
+
+            entity.HasOne(x => x.UpdatedByMember)
+                .WithMany()
+                .HasForeignKey(x => x.UpdatedByMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BillReminder>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.VendorOrNotes).HasMaxLength(500);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.CurrencySymbol).HasMaxLength(8).IsRequired();
+            entity.HasIndex(x => new { x.IsArchived, x.NextDueDate });
+
+            entity.HasOne(x => x.AssignedMember)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BillPayment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PaidAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Notes).HasMaxLength(300);
+            entity.HasIndex(x => new { x.BillReminderId, x.PaidAtUtc });
+
+            entity.HasOne(x => x.BillReminder)
+                .WithMany(b => b.Payments)
+                .HasForeignKey(x => x.BillReminderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.PaidByMember)
+                .WithMany()
+                .HasForeignKey(x => x.PaidByMemberId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

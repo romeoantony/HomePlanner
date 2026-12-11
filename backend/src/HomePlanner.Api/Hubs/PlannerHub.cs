@@ -17,4 +17,13 @@ public sealed class PlannerSyncNotifier(IHubContext<PlannerHub> hubContext)
 
     public Task NotifySettingsChangedAsync(CancellationToken cancellationToken = default) =>
         hubContext.Clients.All.SendAsync("SettingsChanged", cancellationToken);
+
+    public Task NotifyShoppingChangedAsync(CancellationToken cancellationToken = default) =>
+        hubContext.Clients.All.SendAsync("ShoppingChanged", cancellationToken);
+
+    public Task NotifyNotesChangedAsync(CancellationToken cancellationToken = default) =>
+        hubContext.Clients.All.SendAsync("NotesChanged", cancellationToken);
+
+    public Task NotifyBillsChangedAsync(CancellationToken cancellationToken = default) =>
+        hubContext.Clients.All.SendAsync("BillsChanged", cancellationToken);
 }

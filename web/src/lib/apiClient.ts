@@ -1,8 +1,14 @@
 import type {
   AuthStatus,
+  BillFrequency,
+  BillPayment,
+  BillReminder,
+  BillsOverview,
   Category,
   HistoryStats,
+  HomeNote,
   HouseholdMember,
+  ShoppingItem,
   TaskCompletionEntry,
   TaskItem,
   TaskPriority,
@@ -18,6 +24,9 @@ export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
   if (configured && configured.trim().length > 0) {
     return configured.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    return "";
   }
   const rawHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
   const host = rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost;
@@ -130,7 +139,8 @@ export const api = {
     },
   },
   members: {
-    list: () => apiFetch<HouseholdMember[]>("/api/members"),
+    list: (includeArchived = false) =>
+      apiFetch<HouseholdMember[]>(`/api/members${includeArchived ? "?includeArchived=true" : ""}`),
     create: (payload: { name: string; colorHex: string; avatarEmoji: string }) =>
       apiFetch<HouseholdMember>("/api/members", {
         method: "POST",
@@ -229,5 +239,163 @@ export const api = {
       apiFetch<HistoryStats>(`/api/history/stats?today=${encodeURIComponent(todayIso)}`),
     undo: (completionId: string) =>
       apiFetch<void>(`/api/history/${completionId}`, { method: "DELETE" }),
+  },
+  shopping: {
+    list: () => apiFetch<ShoppingItem[]>("/api/shopping"),
+    create: (payload: {
+      name: string;
+      quantity: string | null;
+      aisleOrCategory: string;
+      addedByMemberId: string | null;
+    }) =>
+      apiFetch<ShoppingItem>("/api/shopping", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      id: string,
+      payload: {
+        name: string;
+        quantity: string | null;
+        aisleOrCategory: string;
+        addedByMemberId: string | null;
+      }
+    ) =>
+      apiFetch<ShoppingItem>(`/api/shopping/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    toggle: (id: string) =>
+      apiFetch<ShoppingItem>(`/api/shopping/${id}/toggle`, { method: "POST" }),
+    remove: (id: string) =>
+      apiFetch<void>(`/api/shopping/${id}`, { method: "DELETE" }),
+    clearChecked: () =>
+      apiFetch<void>("/api/shopping/checked", { method: "DELETE" }),
+  },
+  notes: {
+    list: (search?: string) => {
+      const qs = new URLSearchParams();
+      if (search?.trim()) qs.set("search", search.trim());
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return apiFetch<HomeNote[]>(`/api/notes${suffix}`);
+    },
+    create: (payload: {
+      title: string;
+      content: string;
+      bookmarkUrl: string | null;
+      tag: string | null;
+      isPinned: boolean;
+      updatedByMemberId: string | null;
+    }) =>
+      apiFetch<HomeNote>("/api/notes", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      id: string,
+      payload: {
+        title: string;
+        content: string;
+        bookmarkUrl: string | null;
+        tag: string | null;
+        isPinned: boolean;
+        updatedByMemberId: string | null;
+      }
+    ) =>
+      apiFetch<HomeNote>(`/api/notes/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    togglePin: (id: string) =>
+      apiFetch<HomeNote>(`/api/notes/${id}/pin`, { method: "POST" }),
+    remove: (id: string) =>
+      apiFetch<void>(`/api/notes/${id}`, { method: "DELETE" }),
+  },
+  bills: {
+    overview: (includeArchived = false) =>
+      apiFetch<BillsOverview>(`/api/bills${includeArchived ? "?includeArchived=true" : ""}`),
+    create: (payload: {
+      title: string;
+      vendorOrNotes: string | null;
+      amount: number | null;
+      currencySymbol: string;
+      frequency: BillFrequency;
+      interval: number;
+      nextDueDate: string;
+      autoPay: boolean;
+      assignedMemberId: string | null;
+    }) =>
+      apiFetch<BillReminder>("/api/bills", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      id: string,
+      payload: {
+        title: string;
+        vendorOrNotes: string | null;
+        amount: number | null;
+        currencySymbol: string;
+        frequency: BillFrequency;
+        interval: number;
+        nextDueDate: string;
+        autoPay: boolean;
+        assignedMemberId: string | null;
+      }
+    ) =>
+      apiFetch<BillReminder>(`/api/bills/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    pay: (
+      id: string,
+      payload: {
+        memberId: string | null;
+        paidDate: string;
+        paidAmount: number | null;
+      }
+    ) =>
+      apiFetch<{ bill: BillReminder; payment: BillPayment }>(`/api/bills/${id}/pay`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    remove: (id: string) =>
+      apiFetch<void>(`/api/bills/${id}`, { method: "DELETE" }),
+    undoPayment: (paymentId: string) =>
+      apiFetch<void>(`/api/bills/payments/${paymentId}`, { method: "DELETE" }),
+  },
+  backup: {
+    download: async (kind: "json" | "sqlite") => {
+      const endpoint = kind === "json" ? "/api/backup/export" : "/api/backup/sqlite";
+      const token = getStoredToken();
+      const headers = new Headers();
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+
+      const response = await fetch(`${getApiBaseUrl()}${endpoint}`, { headers });
+      if (response.status === 401) {
+        unauthorizedHandler?.();
+      }
+      if (!response.ok) {
+        throw new ApiError(response.status, `Backup download failed (${response.status})`);
+      }
+
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const match = /filename="?([^";]+)"?/i.exec(disposition);
+      const fallbackName =
+        kind === "json"
+          ? `homeplanner-backup-${new Date().toISOString().slice(0, 10)}.json`
+          : `homeplanner-${new Date().toISOString().slice(0, 10)}.db`;
+      const filename = match?.[1] ?? fallbackName;
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    },
   },
 };

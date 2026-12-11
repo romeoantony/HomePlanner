@@ -144,3 +144,110 @@ public sealed record HistoryStatsDto(
     int OverdueCount,
     IReadOnlyList<MemberStatDto> MemberBreakdown,
     IReadOnlyList<RoutineStatDto> RoutineBreakdown);
+
+public sealed record ShoppingItemDto(
+    Guid Id,
+    string Name,
+    string? Quantity,
+    string AisleOrCategory,
+    bool IsChecked,
+    Guid? AddedByMemberId,
+    string? AddedByMemberName,
+    string? AddedByMemberEmoji,
+    DateTimeOffset? CheckedAtUtc,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record UpsertShoppingItemRequest(
+    [Required, MinLength(1), MaxLength(120)] string Name,
+    [MaxLength(40)] string? Quantity,
+    [MaxLength(40)] string? AisleOrCategory,
+    Guid? AddedByMemberId);
+
+public sealed record HomeNoteDto(
+    Guid Id,
+    string Title,
+    string Content,
+    string? BookmarkUrl,
+    string? Tag,
+    bool IsPinned,
+    Guid? UpdatedByMemberId,
+    string? UpdatedByMemberName,
+    string? UpdatedByMemberEmoji,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record UpsertHomeNoteRequest(
+    [Required, MinLength(1), MaxLength(120)] string Title,
+    [MaxLength(4000)] string Content,
+    [MaxLength(500)] string? BookmarkUrl,
+    [MaxLength(40)] string? Tag,
+    bool IsPinned,
+    Guid? UpdatedByMemberId);
+
+public sealed record BillReminderDto(
+    Guid Id,
+    string Title,
+    string? VendorOrNotes,
+    decimal? Amount,
+    string CurrencySymbol,
+    BillFrequency Frequency,
+    int Interval,
+    DateOnly NextDueDate,
+    bool AutoPay,
+    bool IsArchived,
+    Guid? AssignedMemberId,
+    string? AssignedMemberName,
+    string? AssignedMemberEmoji,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record UpsertBillReminderRequest(
+    [Required, MinLength(1), MaxLength(120)] string Title,
+    [MaxLength(500)] string? VendorOrNotes,
+    [Range(0, 1_000_000_000)] decimal? Amount,
+    [MaxLength(8)] string? CurrencySymbol,
+    BillFrequency Frequency,
+    [Range(1, 120)] int Interval,
+    DateOnly NextDueDate,
+    bool AutoPay,
+    Guid? AssignedMemberId);
+
+public sealed record PayBillRequest(
+    Guid? MemberId,
+    DateOnly? PaidDate,
+    [Range(0, 1_000_000_000)] decimal? PaidAmount,
+    [MaxLength(300)] string? Notes);
+
+public sealed record BillPaymentDto(
+    Guid Id,
+    Guid BillReminderId,
+    string BillTitle,
+    string CurrencySymbol,
+    decimal? PaidAmount,
+    DateOnly DueDateForCycle,
+    DateOnly PaidDate,
+    DateTimeOffset PaidAtUtc,
+    Guid? PaidByMemberId,
+    string? PaidByMemberName,
+    string? PaidByMemberEmoji,
+    string? Notes);
+
+public sealed record PayBillResultDto(
+    BillReminderDto Bill,
+    BillPaymentDto Payment);
+
+public sealed record BillsOverviewDto(
+    IReadOnlyList<BillReminderDto> Bills,
+    IReadOnlyList<BillPaymentDto> RecentPayments);
+
+public sealed record HouseholdBackupDto(
+    DateTimeOffset ExportedAtUtc,
+    string HouseholdName,
+    IReadOnlyList<MemberDto> Members,
+    IReadOnlyList<CategoryDto> Categories,
+    IReadOnlyList<TaskDto> Tasks,
+    IReadOnlyList<TaskCompletionDto> Completions,
+    IReadOnlyList<ShoppingItemDto> ShoppingItems,
+    IReadOnlyList<HomeNoteDto> Notes,
+    IReadOnlyList<BillReminderDto> Bills,
+    IReadOnlyList<BillPaymentDto> BillPayments);
