@@ -29,6 +29,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             .AsNoTracking()
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .AsQueryable();
 
         query = status.ToLowerInvariant() switch
@@ -87,6 +88,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             .AsNoTracking()
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .Where(t => !t.IsCompleted && t.DueDate != null && t.DueDate <= targetToday);
 
         if (memberId.HasValue)
@@ -139,6 +141,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             .AsNoTracking()
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .Where(t => !t.IsCompleted);
 
         if (memberId.HasValue)
@@ -212,7 +215,16 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             AssignedMemberId = request.AssignedMemberId,
             CategoryId = request.CategoryId,
             CreatedAtUtc = now,
-            UpdatedAtUtc = now
+            UpdatedAtUtc = now,
+            Subtasks = (request.Subtasks ?? [])
+                .Where(s => !string.IsNullOrWhiteSpace(s.Title))
+                .Select((s, index) => new TaskSubtask
+                {
+                    Title = s.Title.Trim(),
+                    IsDone = s.IsDone,
+                    SortOrder = index
+                })
+                .ToList()
         };
 
         db.Tasks.Add(task);
@@ -233,6 +245,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         var task = await db.Tasks
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (task is null)
@@ -262,6 +275,24 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             task.IsCompleted = false;
             task.CompletedAtUtc = null;
         }
+        if (request.Subtasks is not null)
+        {
+            db.TaskSubtasks.RemoveRange(task.Subtasks);
+            task.Subtasks.Clear();
+            var order = 0;
+            foreach (var sub in request.Subtasks.Where(s => !string.IsNullOrWhiteSpace(s.Title)))
+            {
+                var createdSub = new TaskSubtask
+                {
+                    TaskItemId = task.Id,
+                    Title = sub.Title.Trim(),
+                    IsDone = sub.IsDone,
+                    SortOrder = order++
+                };
+                db.TaskSubtasks.Add(createdSub);
+                task.Subtasks.Add(createdSub);
+            }
+        }
         task.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);
@@ -281,12 +312,41 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         var task = await db.Tasks
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (task is null)
             return NotFound();
 
         task.DueDate = request.DueDate;
+        task.UpdatedAtUtc = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await notifier.NotifyTasksChangedAsync(cancellationToken);
+
+        return Ok(task.ToDto());
+    }
+
+    [HttpPost("{id:guid}/subtasks/{subtaskId:guid}/toggle")]
+    public async Task<ActionResult<TaskDto>> ToggleSubtask(
+        Guid id,
+        Guid subtaskId,
+        CancellationToken cancellationToken)
+    {
+        var task = await db.Tasks
+            .Include(t => t.AssignedMember)
+            .Include(t => t.Category)
+            .Include(t => t.Subtasks)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        if (task is null)
+            return NotFound();
+
+        var subtask = task.Subtasks.FirstOrDefault(s => s.Id == subtaskId);
+        if (subtask is null)
+            return NotFound();
+
+        subtask.IsDone = !subtask.IsDone;
         task.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);
@@ -319,6 +379,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         var task = await db.Tasks
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (task is null)
@@ -357,6 +418,7 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
         var task = await db.Tasks
             .Include(t => t.AssignedMember)
             .Include(t => t.Category)
+            .Include(t => t.Subtasks)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (task is null)
@@ -397,6 +459,10 @@ public sealed class TasksController(AppDbContext db, PlannerSyncNotifier notifie
             task.DueDate = RecurrenceCalculator.ComputeNextDueDate(task, actionDate);
             task.IsCompleted = false;
             task.CompletedAtUtc = null;
+            task.LastNotifiedDate = null;
+            task.LastNotifiedTime = null;
+            foreach (var sub in task.Subtasks)
+                sub.IsDone = false;
         }
 
         task.UpdatedAtUtc = now;

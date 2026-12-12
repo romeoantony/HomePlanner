@@ -11,6 +11,7 @@ interface UpcomingPageProps {
   pendingTaskIds?: ReadonlySet<string>;
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
+  onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onEdit: (task: TaskItem) => void;
 }
 
@@ -21,6 +22,7 @@ export function UpcomingPage({
   pendingTaskIds,
   onComplete,
   onSkip,
+  onToggleSubtask,
   onEdit,
 }: UpcomingPageProps) {
   if (isLoading || !days) {
@@ -70,6 +72,7 @@ export function UpcomingPage({
                     isPending={pendingTaskIds?.has(item.task.id) ?? false}
                     onComplete={onComplete}
                     onSkip={onSkip}
+                    onToggleSubtask={onToggleSubtask}
                     onEdit={onEdit}
                   />
                 ))}

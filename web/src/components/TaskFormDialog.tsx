@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import type {
   TaskItem,
   TaskPriority,
   TimeOfDaySlot,
+  UpsertSubtask,
   UpsertTaskPayload,
 } from "@/types/planner";
 
@@ -64,6 +65,8 @@ export function TaskFormDialog({
   const [recurrenceInterval, setRecurrenceInterval] = useState("1");
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [recurrenceDayOfMonth, setRecurrenceDayOfMonth] = useState("1");
+  const [subtasks, setSubtasks] = useState<UpsertSubtask[]>([]);
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const wasOpenRef = useRef(false);
   const lastTaskIdRef = useRef<string | null>(null);
@@ -95,6 +98,10 @@ export function TaskFormDialog({
           : [new Date().getDay()]
       );
       setRecurrenceDayOfMonth(String(editingTask.recurrenceDayOfMonth ?? 1));
+      setSubtasks(
+        (editingTask.subtasks ?? []).map((s) => ({ id: s.id, title: s.title, isDone: s.isDone }))
+      );
+      setNewSubtaskTitle("");
     } else {
       setTitle("");
       setNotes("");
@@ -109,6 +116,8 @@ export function TaskFormDialog({
       setRecurrenceInterval("1");
       setRecurrenceDays([new Date().getDay()]);
       setRecurrenceDayOfMonth(String(new Date().getDate()));
+      setSubtasks([]);
+      setNewSubtaskTitle("");
     }
   }, [open, editingTask, defaultMemberId, categories]);
 
@@ -148,6 +157,7 @@ export function TaskFormDialog({
               : null,
           assignedMemberId: assignedMemberId || null,
           categoryId: categoryId || null,
+          subtasks: subtasks.filter((s) => s.title.trim().length > 0),
         },
         editingTask?.id
       );
@@ -166,6 +176,12 @@ export function TaskFormDialog({
     } finally {
       setSaving(false);
     }
+  };
+
+  const addSubtask = () => {
+    if (!newSubtaskTitle.trim()) return;
+    setSubtasks((prev) => [...prev, { title: newSubtaskTitle.trim(), isDone: false }]);
+    setNewSubtaskTitle("");
   };
 
   return (
@@ -217,7 +233,16 @@ export function TaskFormDialog({
                 id="task-due-time"
                 type="time"
                 value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDueTime(next);
+                  if (next && timeOfDay === "Anytime") {
+                    const hour = Number(next.split(":")[0]);
+                    if (!Number.isNaN(hour)) {
+                      setTimeOfDay(hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening");
+                    }
+                  }
+                }}
               />
             </div>
           </div>
@@ -370,6 +395,44 @@ export function TaskFormDialog({
                     />
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-2.5">
+            <Label>Checklist Steps (optional)</Label>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Add a sub-step..."
+                value={newSubtaskTitle}
+                onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addSubtask();
+                  }
+                }}
+              />
+              <Button type="button" variant="outline" onClick={addSubtask} disabled={!newSubtaskTitle.trim()}>
+                <Plus className="h-4 w-4" />
+                Add
+              </Button>
+            </div>
+            {subtasks.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {subtasks.map((sub, idx) => (
+                  <div key={sub.id ?? `new-${idx}`} className="flex items-center justify-between gap-2 text-sm bg-card rounded-lg px-2.5 py-1.5 border border-border">
+                    <span className="truncate">{sub.title}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSubtasks((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-muted-foreground hover:text-destructive cursor-pointer"
+                      aria-label={`Remove ${sub.title}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>

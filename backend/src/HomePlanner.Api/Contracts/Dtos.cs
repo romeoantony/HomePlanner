@@ -43,6 +43,17 @@ public sealed record UpsertCategoryRequest(
     [MaxLength(40)] string? Icon,
     int? SortOrder);
 
+public sealed record TaskSubtaskDto(
+    Guid Id,
+    string Title,
+    bool IsDone,
+    int SortOrder);
+
+public sealed record UpsertSubtaskRequest(
+    Guid? Id,
+    [Required, MinLength(1), MaxLength(160)] string Title,
+    bool IsDone);
+
 public sealed record TaskDto(
     Guid Id,
     string Title,
@@ -67,7 +78,8 @@ public sealed record TaskDto(
     string? CategoryColorHex,
     string? CategoryIcon,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    IReadOnlyList<TaskSubtaskDto>? Subtasks = null);
 
 public sealed record UpsertTaskRequest(
     [Required, MinLength(1), MaxLength(200)] string Title,
@@ -82,7 +94,8 @@ public sealed record UpsertTaskRequest(
     IReadOnlyList<int>? RecurrenceDays,
     [Range(1, 31)] int? RecurrenceDayOfMonth,
     Guid? AssignedMemberId,
-    Guid? CategoryId);
+    Guid? CategoryId,
+    IReadOnlyList<UpsertSubtaskRequest>? Subtasks = null);
 
 public sealed record CompleteTaskRequest(
     Guid? MemberId,
@@ -250,4 +263,96 @@ public sealed record HouseholdBackupDto(
     IReadOnlyList<ShoppingItemDto> ShoppingItems,
     IReadOnlyList<HomeNoteDto> Notes,
     IReadOnlyList<BillReminderDto> Bills,
-    IReadOnlyList<BillPaymentDto> BillPayments);
+    IReadOnlyList<BillPaymentDto> BillPayments,
+    IReadOnlyList<MealPlanEntryDto>? Meals = null,
+    IReadOnlyList<InventoryItemDto>? InventoryItems = null);
+
+public sealed record BackupImportResultDto(
+    int MembersCount,
+    int CategoriesCount,
+    int TasksCount,
+    int ShoppingCount,
+    int NotesCount,
+    int BillsCount,
+    int MealsCount,
+    int InventoryCount);
+
+public sealed record LanInfoDto(
+    string? PrimaryLanIp,
+    string RecommendedUrl,
+    string? HttpUrl,
+    string? HttpsUrl,
+    bool HasRootCa,
+    string? RootCaUrl);
+
+public sealed record PushStatusDto(
+    string PublicKey,
+    int SubscriptionCount,
+    int? MorningDigestHour);
+
+public sealed record PushSubscribeRequest(
+    [Required, MaxLength(1000)] string Endpoint,
+    [Required, MaxLength(256)] string P256dh,
+    [Required, MaxLength(256)] string Auth,
+    Guid? MemberId);
+
+public sealed record PushUnsubscribeRequest([Required] string Endpoint);
+
+public sealed record PushSettingsRequest([Range(0, 23)] int? MorningDigestHour);
+
+public sealed record MealIngredientDto(
+    [Required, MinLength(1), MaxLength(120)] string Name,
+    [MaxLength(40)] string? Quantity,
+    [MaxLength(40)] string? AisleOrCategory);
+
+public sealed record MealPlanEntryDto(
+    Guid Id,
+    DateOnly Date,
+    MealSlot MealSlot,
+    string Title,
+    string? Notes,
+    IReadOnlyList<MealIngredientDto> Ingredients,
+    Guid? AssignedMemberId,
+    string? AssignedMemberName,
+    string? AssignedMemberEmoji,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? SentToShoppingAtUtc = null);
+
+public sealed record SendToShoppingResultDto(
+    int AddedCount,
+    int UpdatedCount,
+    int TotalUncheckedShoppingCount,
+    IReadOnlyList<ShoppingItemDto> Items);
+
+public sealed record UpsertMealPlanRequest(
+    DateOnly Date,
+    MealSlot MealSlot,
+    [Required, MinLength(1), MaxLength(120)] string Title,
+    [MaxLength(500)] string? Notes,
+    IReadOnlyList<MealIngredientDto>? Ingredients,
+    Guid? AssignedMemberId);
+
+public sealed record InventoryItemDto(
+    Guid Id,
+    string Name,
+    string RoomOrLocation,
+    string? BrandModel,
+    string? SerialNumber,
+    DateOnly? PurchaseDate,
+    DateOnly? WarrantyExpiresOn,
+    DateOnly? NextMaintenanceDate,
+    int? MaintenanceIntervalMonths,
+    string? Notes,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record UpsertInventoryItemRequest(
+    [Required, MinLength(1), MaxLength(120)] string Name,
+    [MaxLength(60)] string? RoomOrLocation,
+    [MaxLength(120)] string? BrandModel,
+    [MaxLength(120)] string? SerialNumber,
+    DateOnly? PurchaseDate,
+    DateOnly? WarrantyExpiresOn,
+    DateOnly? NextMaintenanceDate,
+    [Range(1, 120)] int? MaintenanceIntervalMonths,
+    [MaxLength(1000)] string? Notes);

@@ -73,7 +73,7 @@ export function BillsPage({
     setTitle("");
     setVendorOrNotes("");
     setAmount("");
-    setCurrencySymbol("$");
+    setCurrencySymbol(overview?.bills[0]?.currencySymbol ?? "$");
     setFrequency("Monthly");
     setInterval("1");
     setNextDueDate(todayIso);
@@ -109,7 +109,7 @@ export function BillsPage({
           amount: parsedAmount !== null && !Number.isNaN(parsedAmount) ? parsedAmount : null,
           currencySymbol: currencySymbol.trim() || "$",
           frequency,
-          interval: Math.min(120, Math.max(1, Number(interval) || 1)),
+          interval: frequency === "OneOff" ? 1 : Math.min(120, Math.max(1, Number(interval) || 1)),
           nextDueDate,
           autoPay,
           assignedMemberId: assignedMemberId || null,

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using HomePlanner.Api.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using WebPush;
 
 namespace HomePlanner.Api.Infrastructure.Data;
 
@@ -13,16 +14,28 @@ public static class DbInitializer
         // Enable WAL mode for safe concurrent reads/writes across household Wi-Fi devices.
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", cancellationToken);
 
-        if (!await db.HouseholdSettings.AnyAsync(cancellationToken))
+        var settings = await db.HouseholdSettings.FirstOrDefaultAsync(cancellationToken);
+        if (settings is null)
         {
+            var vapid = VapidHelper.GenerateVapidKeys();
             db.HouseholdSettings.Add(new HouseholdSettings
             {
                 Id = 1,
                 HouseholdName = "Our Home",
                 IsPinEnabled = false,
                 SigningSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+                VapidPublicKey = vapid.PublicKey,
+                VapidPrivateKey = vapid.PrivateKey,
+                MorningDigestHour = 8,
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        else if (string.IsNullOrWhiteSpace(settings.VapidPublicKey) || string.IsNullOrWhiteSpace(settings.VapidPrivateKey))
+        {
+            var vapid = VapidHelper.GenerateVapidKeys();
+            settings.VapidPublicKey = vapid.PublicKey;
+            settings.VapidPrivateKey = vapid.PrivateKey;
             await db.SaveChangesAsync(cancellationToken);
         }
 

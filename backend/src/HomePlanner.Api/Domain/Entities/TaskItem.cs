@@ -18,6 +18,8 @@ public sealed class TaskItem
 
     public bool IsCompleted { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
+    public DateOnly? LastNotifiedDate { get; set; }
+    public TimeOnly? LastNotifiedTime { get; set; }
 
     public Guid? AssignedMemberId { get; set; }
     public HouseholdMember? AssignedMember { get; set; }
@@ -29,4 +31,5 @@ public sealed class TaskItem
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public ICollection<TaskCompletion> Completions { get; set; } = [];
+    public ICollection<TaskSubtask> Subtasks { get; set; } = [];
 }

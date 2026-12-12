@@ -1,5 +1,5 @@
 using HomePlanner.Api.Contracts;
-using HomePlanner.Api.Domain.Entities;
+using HomePlanner.Api.Domain.Services;
 using HomePlanner.Api.Hubs;
 using HomePlanner.Api.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -36,23 +36,21 @@ public sealed class ShoppingController(AppDbContext db, PlannerSyncNotifier noti
             return BadRequest(new { error = "Selected household member was not found." });
         }
 
-        var item = new ShoppingItem
-        {
-            Name = request.Name.Trim(),
-            Quantity = string.IsNullOrWhiteSpace(request.Quantity) ? null : request.Quantity.Trim(),
-            AisleOrCategory = string.IsNullOrWhiteSpace(request.AisleOrCategory)
-                ? "Groceries"
-                : request.AisleOrCategory.Trim(),
-            AddedByMemberId = request.AddedByMemberId,
-            CreatedAtUtc = DateTimeOffset.UtcNow
-        };
+        var result = await ShoppingMergeHelper.AddOrMergeUncheckedAsync(
+            db,
+            request.Name,
+            request.Quantity,
+            request.AisleOrCategory,
+            request.AddedByMemberId,
+            cancellationToken);
 
-        db.ShoppingItems.Add(item);
         await db.SaveChangesAsync(cancellationToken);
-        await db.Entry(item).Reference(x => x.AddedByMember).LoadAsync(cancellationToken);
+        await db.Entry(result.Item).Reference(x => x.AddedByMember).LoadAsync(cancellationToken);
         await notifier.NotifyShoppingChangedAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(GetAll), new { id = item.Id }, item.ToDto());
+        return result.WasUpdated
+            ? Ok(result.Item.ToDto())
+            : CreatedAtAction(nameof(GetAll), new { id = result.Item.Id }, result.Item.ToDto());
     }
 
     [HttpPut("{id:guid}")]

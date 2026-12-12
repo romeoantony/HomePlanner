@@ -1,6 +1,10 @@
-import { AlertCircle, CalendarCheck2, Moon, Sparkles, Sun, Sunrise } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CalendarCheck2, Moon, Plus, Sparkles, Sun, Sunrise } from "lucide-react";
 import { TaskCard } from "@/components/TaskCard";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import type { TaskItem, TimeOfDaySlot, TodayPlannerResponse } from "@/types/planner";
 
 interface TodayPageProps {
@@ -10,6 +14,8 @@ interface TodayPageProps {
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
   onMoveToToday: (task: TaskItem) => void;
+  onToggleSubtask?: (taskId: string, subtaskId: string) => void;
+  onQuickCreateToday?: (title: string, timeOfDay: TimeOfDaySlot) => Promise<void>;
   onEdit: (task: TaskItem) => void;
   onQuickAdd: () => void;
 }
@@ -28,9 +34,26 @@ export function TodayPage({
   onComplete,
   onSkip,
   onMoveToToday,
+  onToggleSubtask,
+  onQuickCreateToday,
   onEdit,
   onQuickAdd,
 }: TodayPageProps) {
+  const [quickTitle, setQuickTitle] = useState("");
+  const [quickSlot, setQuickSlot] = useState<TimeOfDaySlot>("Anytime");
+  const [addingQuick, setAddingQuick] = useState(false);
+
+  const handleQuickSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTitle.trim() || !onQuickCreateToday) return;
+    setAddingQuick(true);
+    try {
+      await onQuickCreateToday(quickTitle.trim(), quickSlot);
+      setQuickTitle("");
+    } finally {
+      setAddingQuick(false);
+    }
+  };
   if (isLoading || !data) {
     return (
       <div className="space-y-3">
@@ -77,6 +100,34 @@ export function TodayPage({
         </CardContent>
       </Card>
 
+      {onQuickCreateToday && (
+        <form onSubmit={handleQuickSubmit} className="flex flex-col sm:flex-row gap-2">
+          <Input
+            placeholder="Quick-add a task for today..."
+            value={quickTitle}
+            onChange={(e) => setQuickTitle(e.target.value)}
+            className="flex-1"
+          />
+          <div className="flex gap-2">
+            <SelectField
+              aria-label="Quick-add time of day"
+              value={quickSlot}
+              onChange={(e) => setQuickSlot(e.target.value as TimeOfDaySlot)}
+              className="w-32"
+            >
+              <option value="Morning">Morning</option>
+              <option value="Afternoon">Afternoon</option>
+              <option value="Evening">Evening</option>
+              <option value="Anytime">Anytime</option>
+            </SelectField>
+            <Button type="submit" disabled={addingQuick || !quickTitle.trim()}>
+              <Plus className="h-4 w-4" />
+              Add
+            </Button>
+          </div>
+        </form>
+      )}
+
       {data.overdue.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center gap-2 text-rose-700">
@@ -96,6 +147,7 @@ export function TodayPage({
                 onComplete={onComplete}
                 onSkip={onSkip}
                 onMoveToToday={onMoveToToday}
+                onToggleSubtask={onToggleSubtask}
                 onEdit={onEdit}
               />
             ))}
@@ -143,6 +195,7 @@ export function TodayPage({
                       isPending={pendingTaskIds?.has(task.id) ?? false}
                       onComplete={onComplete}
                       onSkip={onSkip}
+                      onToggleSubtask={onToggleSubtask}
                       onEdit={onEdit}
                     />
                   ))}

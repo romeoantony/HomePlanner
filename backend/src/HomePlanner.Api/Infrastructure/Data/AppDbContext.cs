@@ -16,6 +16,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<HomeNote> HomeNotes => Set<HomeNote>();
     public DbSet<BillReminder> BillReminders => Set<BillReminder>();
     public DbSet<BillPayment> BillPayments => Set<BillPayment>();
+    public DbSet<TaskSubtask> TaskSubtasks => Set<TaskSubtask>();
+    public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
+    public DbSet<MealPlanEntry> MealPlans => Set<MealPlanEntry>();
+    public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -157,6 +161,58 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.PaidByMemberId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<TaskSubtask>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.HasIndex(x => new { x.TaskItemId, x.SortOrder });
+
+            entity.HasOne(x => x.TaskItem)
+                .WithMany(t => t.Subtasks)
+                .HasForeignKey(x => x.TaskItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PushSubscriptionRecord>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Endpoint).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.P256dh).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.Auth).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.UserAgent).HasMaxLength(200);
+            entity.HasIndex(x => x.Endpoint).IsUnique();
+
+            entity.HasOne(x => x.Member)
+                .WithMany()
+                .HasForeignKey(x => x.MemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MealPlanEntry>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Notes).HasMaxLength(500);
+            entity.Property(x => x.IngredientsJson).HasMaxLength(4000);
+            entity.HasIndex(x => new { x.Date, x.MealSlot }).IsUnique();
+
+            entity.HasOne(x => x.AssignedMember)
+                .WithMany()
+                .HasForeignKey(x => x.AssignedMemberId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<InventoryItem>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.RoomOrLocation).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.BrandModel).HasMaxLength(120);
+            entity.Property(x => x.SerialNumber).HasMaxLength(120);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.RoomOrLocation, x.Name });
         });
     }
 

@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { getApiBaseUrl } from "@/lib/apiClient";
 import { formatFriendlyDate, formatRecurrenceSummary } from "@/lib/dateUtils";
 import { BillsPage } from "@/pages/BillsPage";
+import { InventoryPage } from "@/pages/InventoryPage";
+import { MealsPage } from "@/pages/MealsPage";
 import { ShoppingPage } from "@/pages/ShoppingPage";
 import { TodayPage } from "@/pages/TodayPage";
-import type { BillsOverview, ShoppingItem, TodayPlannerResponse } from "@/types/planner";
+import type { BillsOverview, InventoryItem, MealPlanEntry, ShoppingItem, TodayPlannerResponse } from "@/types/planner";
 
 describe("dateUtils", () => {
   it("formats fixed weekly and after-completion recurrence summaries", () => {
@@ -153,6 +155,7 @@ describe("ShoppingPage & BillsPage", () => {
         items={items}
         isLoading={false}
         onAdd={vi.fn()}
+        onUpdate={vi.fn()}
         onToggle={vi.fn()}
         onDelete={vi.fn()}
         onClearChecked={vi.fn()}
@@ -227,5 +230,97 @@ describe("getApiBaseUrl", () => {
       configurable: true,
       value: originalLocation,
     });
+  });
+});
+
+describe("MealsPage & InventoryPage", () => {
+  it("renders weekly meal slots and ingredient push button", () => {
+    const meals: MealPlanEntry[] = [
+      {
+        id: "m1",
+        date: "2026-12-11",
+        mealSlot: "Dinner",
+        title: "Pasta Night",
+        notes: null,
+        ingredients: [{ name: "Pasta", quantity: "1 box", aisleOrCategory: "Pantry" }],
+        assignedMemberId: null,
+        assignedMemberName: null,
+        assignedMemberEmoji: null,
+        sentToShoppingAtUtc: null,
+        updatedAtUtc: "2026-12-11T08:00:00Z",
+      },
+      {
+        id: "m2",
+        date: "2026-12-11",
+        mealSlot: "Breakfast",
+        title: "Dosha",
+        notes: null,
+        ingredients: [{ name: "Dosha maav", quantity: "1", aisleOrCategory: "Groceries" }],
+        assignedMemberId: null,
+        assignedMemberName: null,
+        assignedMemberEmoji: null,
+        sentToShoppingAtUtc: "2026-12-11T09:00:00Z",
+        updatedAtUtc: "2026-12-11T09:00:00Z",
+      },
+    ];
+
+    render(
+      <MealsPage
+        weekStartIso="2026-12-07"
+        onWeekStartChange={vi.fn()}
+        meals={meals}
+        members={[]}
+        defaultMemberId={null}
+        todayIso="2026-12-11"
+        shoppingCount={2}
+        isLoading={false}
+        onSaveMeal={vi.fn()}
+        onDeleteMeal={vi.fn()}
+        onSendToShopping={vi.fn()}
+        onSendWeekToShopping={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Pasta Night")).toBeInTheDocument();
+    expect(screen.getByText("To Shopping (1)")).toBeInTheDocument();
+    expect(screen.getByText("Sent (1)")).toBeInTheDocument();
+  });
+
+  it("renders inventory item warranty and service action", () => {
+    const items: InventoryItem[] = [
+      {
+        id: "inv1",
+        name: "Furnace",
+        roomOrLocation: "Basement",
+        brandModel: "Trane XR95",
+        serialNumber: "SN-123",
+        purchaseDate: "2024-01-01",
+        warrantyExpiresOn: "2029-01-01",
+        nextMaintenanceDate: "2026-12-20",
+        maintenanceIntervalMonths: 3,
+        notes: "16x25x1 filter",
+        createdAtUtc: "2026-12-01T00:00:00Z",
+        updatedAtUtc: "2026-12-01T00:00:00Z",
+      },
+    ];
+
+    render(
+      <InventoryPage
+        items={items}
+        todayIso="2026-12-11"
+        search=""
+        roomFilter=""
+        isLoading={false}
+        onSearchChange={vi.fn()}
+        onRoomFilterChange={vi.fn()}
+        onSave={vi.fn()}
+        onDelete={vi.fn()}
+        onCreateMaintenanceTask={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Furnace")).toBeInTheDocument();
+    expect(screen.getByText("Warranty until 2029-01-01")).toBeInTheDocument();
+    expect(screen.getByText("Schedule Service")).toBeInTheDocument();
   });
 });
