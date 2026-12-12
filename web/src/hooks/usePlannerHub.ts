@@ -55,6 +55,14 @@ export function usePlannerHub(enabled: boolean): SyncConnectionState {
       void queryClient.invalidateQueries({ queryKey: ["bills"] });
     });
 
+    connection.on("MealsChanged", () => {
+      void queryClient.invalidateQueries({ queryKey: ["meals"] });
+    });
+
+    connection.on("InventoryChanged", () => {
+      void queryClient.invalidateQueries({ queryKey: ["inventory"] });
+    });
+
     connection.onreconnecting(() => setState("reconnecting"));
     connection.onreconnected(() => {
       setState("connected");

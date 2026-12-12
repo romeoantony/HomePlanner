@@ -1,15 +1,38 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Database, Download, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
+import QRCode from "qrcode";
+import {
+  Archive,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  Database,
+  Download,
+  Lock,
+  Pencil,
+  Plus,
+  QrCode,
+  Send,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SelectField } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/apiClient";
+import {
+  getActivePushEndpoint,
+  isPushSupported,
+  subscribeDevicePush,
+  unsubscribeDevicePush,
+} from "@/lib/pushClient";
 import type { AuthStatus, Category, HouseholdMember } from "@/types/planner";
 
 interface SettingsDialogProps {
@@ -17,6 +40,7 @@ interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void;
   authStatus: AuthStatus;
   categories: Category[];
+  activeMemberId: string | null;
   onChanged: () => Promise<void>;
   onLockNow: () => void;
 }
@@ -29,6 +53,7 @@ export function SettingsDialog({
   onOpenChange,
   authStatus,
   categories,
+  activeMemberId,
   onChanged,
   onLockNow,
 }: SettingsDialogProps) {
@@ -48,11 +73,29 @@ export function SettingsDialog({
 
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState<"json" | "sqlite" | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [appQrDataUrl, setAppQrDataUrl] = useState<string | null>(null);
+  const [caQrDataUrl, setCaQrDataUrl] = useState<string | null>(null);
+  const [devicePushActive, setDevicePushActive] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const allMembersQuery = useQuery({
     queryKey: ["members", "all"],
     queryFn: () => api.members.list(true),
+    enabled: open,
+  });
+
+  const lanInfoQuery = useQuery({
+    queryKey: ["system", "lan-info"],
+    queryFn: api.system.getLanInfo,
+    enabled: open,
+  });
+
+  const pushStatusQuery = useQuery({
+    queryKey: ["push", "status"],
+    queryFn: api.push.status,
     enabled: open,
   });
 
@@ -68,7 +111,32 @@ export function SettingsDialog({
     setMemberName("");
     setEditingCategoryId(null);
     setCategoryName("");
+    void getActivePushEndpoint().then((ep) => setDevicePushActive(!!ep));
   }, [open, authStatus]);
+
+  useEffect(() => {
+    if (!open || !lanInfoQuery.data) return;
+    let cancelled = false;
+    void QRCode.toDataURL(lanInfoQuery.data.recommendedUrl, { width: 168, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setAppQrDataUrl(url);
+      })
+      .catch(() => undefined);
+
+    if (lanInfoQuery.data.rootCaUrl) {
+      void QRCode.toDataURL(lanInfoQuery.data.rootCaUrl, { width: 168, margin: 1 })
+        .then((url) => {
+          if (!cancelled) setCaQrDataUrl(url);
+        })
+        .catch(() => undefined);
+    } else {
+      setCaQrDataUrl(null);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, lanInfoQuery.data]);
 
   const resetMemberForm = () => {
     setEditingMemberId(null);
@@ -239,7 +307,86 @@ export function SettingsDialog({
     }
   };
 
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!window.confirm("Restore this JSON backup? Current household tasks, shopping items, notes, bills, meals, and inventory will be replaced.")) {
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const summary = await api.backup.importJson(parsed);
+      await allMembersQuery.refetch();
+      await onChanged();
+      toast.success(
+        `Restored ${summary.tasksCount} tasks, ${summary.shoppingCount} shopping items, ${summary.notesCount} notes, ${summary.billsCount} bills.`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to import JSON backup");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleTogglePush = async () => {
+    if (!pushStatusQuery.data?.publicKey) return;
+    setPushBusy(true);
+    try {
+      if (devicePushActive) {
+        await unsubscribeDevicePush();
+        setDevicePushActive(false);
+        toast.success("Push notifications disabled on this device");
+      } else {
+        await subscribeDevicePush(pushStatusQuery.data.publicKey, activeMemberId);
+        setDevicePushActive(true);
+        toast.success("Push notifications enabled on this device");
+      }
+      await pushStatusQuery.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update push subscription");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDigestHourChange = async (val: string) => {
+    setPushBusy(true);
+    try {
+      const hour = val === "" ? null : Number(val);
+      await api.push.updateSettings(hour);
+      await pushStatusQuery.refetch();
+      toast.success(hour === null ? "Morning summary disabled" : `Morning summary set to ${hour}:00`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update morning summary");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setPushBusy(true);
+    try {
+      const res = await api.push.sendTest();
+      if (res.sent > 0) {
+        toast.success(`Sent test notification to ${res.sent} device(s)`);
+      } else {
+        toast.error("No active push subscriptions received the test notification.");
+      }
+      await pushStatusQuery.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to send test notification");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   const allMembers = allMembersQuery.data ?? [];
+  const pushSupported = isPushSupported();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -247,15 +394,16 @@ export function SettingsDialog({
         <DialogHeader>
           <DialogTitle>Household Settings</DialogTitle>
           <DialogDescription>
-            Manage household members, rooms/categories, backups, and optional Wi-Fi PIN protection.
+            Manage household members, categories, phone onboarding, notifications, and backups.
           </DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="members">
-          <TabsList className="w-full grid grid-cols-3">
+          <TabsList className="w-full grid grid-cols-2 sm:grid-cols-4 h-auto gap-1">
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="categories">Categories</TabsTrigger>
             <TabsTrigger value="security">Home &amp; Backup</TabsTrigger>
+            <TabsTrigger value="phone">Phone &amp; Push</TabsTrigger>
           </TabsList>
 
           <TabsContent value="members" className="space-y-4">
@@ -518,9 +666,9 @@ export function SettingsDialog({
 
             <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
               <div>
-                <p className="text-sm font-medium">Backup &amp; Export</p>
+                <p className="text-sm font-medium">Backup &amp; Restore</p>
                 <p className="text-xs text-muted-foreground">
-                  Download a complete JSON snapshot or a consistent SQLite database copy.
+                  Export your household data or restore a previously exported JSON backup.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -528,7 +676,7 @@ export function SettingsDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={downloading !== null}
+                  disabled={downloading !== null || importing}
                   onClick={() => handleDownloadBackup("json")}
                 >
                   <Download className="h-4 w-4" />
@@ -538,13 +686,175 @@ export function SettingsDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={downloading !== null}
+                  disabled={downloading !== null || importing}
                   onClick={() => handleDownloadBackup("sqlite")}
                 >
                   <Database className="h-4 w-4" />
                   {downloading === "sqlite" ? "Exporting..." : "Download SQLite (.db)"}
                 </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={handleImportFile}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={downloading !== null || importing}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-4 w-4" />
+                  {importing ? "Restoring..." : "Restore JSON"}
+                </Button>
               </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="phone" className="space-y-4">
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-3">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-primary" />
+                <div>
+                  <p className="text-sm font-medium">Phone Setup (Scan QR)</p>
+                  <p className="text-xs text-muted-foreground">
+                    Scan with your phone camera on the same Wi-Fi to open or trust HTTPS.
+                  </p>
+                </div>
+              </div>
+
+              {lanInfoQuery.isLoading ? (
+                <p className="text-xs text-muted-foreground">Detecting LAN address...</p>
+              ) : lanInfoQuery.data ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-border bg-card p-3 flex flex-col items-center text-center gap-2">
+                      <span className="text-xs font-semibold">1. Open Home Planner</span>
+                      {appQrDataUrl && (
+                        <img src={appQrDataUrl} alt="App URL QR code" className="h-36 w-36 rounded-lg" />
+                      )}
+                      <code className="text-[11px] text-primary break-all">
+                        {lanInfoQuery.data.recommendedUrl}
+                      </code>
+                    </div>
+
+                    {lanInfoQuery.data.rootCaUrl && (
+                      <div className="rounded-xl border border-border bg-card p-3 flex flex-col items-center text-center gap-2">
+                        <span className="text-xs font-semibold">2. Install HTTPS Root CA</span>
+                        {caQrDataUrl && (
+                          <img src={caQrDataUrl} alt="Root CA QR code" className="h-36 w-36 rounded-lg" />
+                        )}
+                        <a
+                          href={lanInfoQuery.data.rootCaUrl}
+                          className="text-[11px] text-primary hover:underline break-all"
+                        >
+                          Download rootCA.crt
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {lanInfoQuery.data.rootCaUrl && (
+                    <div className="rounded-lg border border-border bg-card/70 p-2.5 text-[11px] text-muted-foreground space-y-1">
+                      <p className="font-semibold text-foreground">How to install the downloaded CA file:</p>
+                      <p>
+                        <strong>Android (11+):</strong> Don&apos;t tap the file in Downloads. Open{" "}
+                        <strong>Settings</strong>, search <strong>CA certificate</strong> (or{" "}
+                        <strong>Install a certificate</strong>), tap <strong>Install anyway</strong>,
+                        and pick <code>homeplanner-rootCA.crt</code> from Downloads.
+                      </p>
+                      <p>
+                        <strong>iPhone / iPad:</strong> Download in Safari, install under{" "}
+                        <strong>Settings → General → VPN &amp; Device Management</strong>, then enable it in{" "}
+                        <strong>Settings → General → About → Certificate Trust Settings</strong>.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-primary" />
+                  <div>
+                    <p className="text-sm font-medium">Web Push Reminders</p>
+                    <p className="text-xs text-muted-foreground">
+                      Due-time task alerts and morning summaries ({pushStatusQuery.data?.subscriptionCount ?? 0} device(s)).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {!pushSupported ? (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                  Web Push requires opening Home Planner over trusted <strong>HTTPS</strong> (e.g.,{" "}
+                  <code>{lanInfoQuery.data?.httpsUrl ?? "https://<LAN-IP>:8443"}</code>).
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={devicePushActive ? "outline" : "default"}
+                      disabled={pushBusy || !pushStatusQuery.data?.publicKey}
+                      onClick={() => void handleTogglePush()}
+                    >
+                      {devicePushActive ? (
+                        <>
+                          <BellOff className="h-4 w-4" />
+                          Disable on This Device
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="h-4 w-4" />
+                          Enable on This Device
+                        </>
+                      )}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pushBusy || (pushStatusQuery.data?.subscriptionCount ?? 0) === 0}
+                      onClick={() => void handleSendTestPush()}
+                    >
+                      <Send className="h-4 w-4" />
+                      Send Test
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="digest-hour" className="text-xs">
+                      Daily Morning Summary
+                    </Label>
+                    <SelectField
+                      id="digest-hour"
+                      className="w-36 h-8 text-xs"
+                      disabled={pushBusy}
+                      value={
+                        pushStatusQuery.data?.morningDigestHour === null ||
+                        pushStatusQuery.data?.morningDigestHour === undefined
+                          ? ""
+                          : String(pushStatusQuery.data.morningDigestHour)
+                      }
+                      onChange={(e) => void handleDigestHourChange(e.target.value)}
+                    >
+                      <option value="">Disabled</option>
+                      <option value="6">6:00 AM</option>
+                      <option value="7">7:00 AM</option>
+                      <option value="8">8:00 AM</option>
+                      <option value="9">9:00 AM</option>
+                      <option value="10">10:00 AM</option>
+                    </SelectField>
+                  </div>
+                </div>
+              )}
             </div>
           </TabsContent>
         </Tabs>

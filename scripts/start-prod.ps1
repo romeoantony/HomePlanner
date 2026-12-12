@@ -32,6 +32,18 @@ $releaseDll = Join-Path $backendDir "bin\Release\net10.0\HomePlanner.Api.dll"
 $proxyDll = Join-Path $proxyDir "bin\Release\net10.0\HomePlanner.Proxy.dll"
 $distIndex = Join-Path $webDir "dist\index.html"
 
+$selfCmd = $null
+try {
+    $selfCmd = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID" -ErrorAction SilentlyContinue).CommandLine
+}
+catch {
+}
+$isManagedTask = [bool]($selfCmd -and $selfCmd -match '-NonInteractive')
+$stopScript = Join-Path $PSScriptRoot "stop-prod.ps1"
+if (Test-Path $stopScript) {
+    & $stopScript -KeepScheduledTask:$isManagedTask
+}
+
 if (-not $SkipBuild -or -not (Test-Path $releaseDll)) {
     Write-Host "Building .NET backend (Release)..." -ForegroundColor Cyan
     & dotnet build (Join-Path $backendDir "HomePlanner.Api.csproj") -c Release

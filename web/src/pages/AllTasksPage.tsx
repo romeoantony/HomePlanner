@@ -25,6 +25,7 @@ interface AllTasksPageProps {
   onComplete: (task: TaskItem) => void;
   onSkip: (task: TaskItem) => void;
   onReopen: (task: TaskItem) => void;
+  onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onEdit: (task: TaskItem) => void;
 }
 
@@ -39,6 +40,7 @@ export function AllTasksPage({
   onComplete,
   onSkip,
   onReopen,
+  onToggleSubtask,
   onEdit,
 }: AllTasksPageProps) {
 
@@ -143,6 +145,7 @@ export function AllTasksPage({
               onComplete={onComplete}
               onSkip={onSkip}
               onReopen={onReopen}
+              onToggleSubtask={onToggleSubtask}
               onEdit={onEdit}
             />
           ))}

@@ -8,6 +8,13 @@ import type {
   HistoryStats,
   HomeNote,
   HouseholdMember,
+  InventoryItem,
+  LanInfo,
+  MealIngredient,
+  MealPlanEntry,
+  MealSlot,
+  PushStatus,
+  SendToShoppingResult,
   ShoppingItem,
   TaskCompletionEntry,
   TaskItem,
@@ -226,6 +233,8 @@ export const api = {
       }),
     reopen: (id: string) =>
       apiFetch<TaskItem>(`/api/tasks/${id}/reopen`, { method: "POST" }),
+    toggleSubtask: (taskId: string, subtaskId: string) =>
+      apiFetch<TaskItem>(`/api/tasks/${taskId}/subtasks/${subtaskId}/toggle`, { method: "POST" }),
     remove: (id: string) =>
       apiFetch<void>(`/api/tasks/${id}`, { method: "DELETE" }),
   },
@@ -396,6 +405,95 @@ export const api = {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(objectUrl);
+    },
+    importJson: (backupPayload: unknown) =>
+      apiFetch<{
+        membersCount: number;
+        categoriesCount: number;
+        tasksCount: number;
+        shoppingCount: number;
+        notesCount: number;
+        billsCount: number;
+        mealsCount: number;
+        inventoryCount: number;
+      }>("/api/backup/import", {
+        method: "POST",
+        body: JSON.stringify(backupPayload),
+      }),
+  },
+  system: {
+    getLanInfo: () => apiFetch<LanInfo>("/api/system/lan-info"),
+  },
+  push: {
+    status: () => apiFetch<PushStatus>("/api/push/status"),
+    subscribe: (payload: { endpoint: string; p256dh: string; auth: string; memberId: string | null }) =>
+      apiFetch<void>("/api/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    unsubscribe: (endpoint: string) =>
+      apiFetch<void>("/api/push/unsubscribe", {
+        method: "POST",
+        body: JSON.stringify({ endpoint }),
+      }),
+    updateSettings: (morningDigestHour: number | null) =>
+      apiFetch<PushStatus>("/api/push/settings", {
+        method: "PUT",
+        body: JSON.stringify({ morningDigestHour }),
+      }),
+    sendTest: () =>
+      apiFetch<{ sent: number; failed: number }>("/api/push/test", { method: "POST" }),
+  },
+  meals: {
+    range: (startIso: string, days = 7) =>
+      apiFetch<MealPlanEntry[]>(`/api/meals?start=${encodeURIComponent(startIso)}&days=${days}`),
+    upsert: (payload: {
+      date: string;
+      mealSlot: MealSlot;
+      title: string;
+      notes: string | null;
+      ingredients: MealIngredient[];
+      assignedMemberId: string | null;
+    }) =>
+      apiFetch<MealPlanEntry>("/api/meals", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    remove: (id: string) => apiFetch<void>(`/api/meals/${id}`, { method: "DELETE" }),
+    sendToShopping: (id: string, memberId: string | null) => {
+      const qs = memberId ? `?memberId=${encodeURIComponent(memberId)}` : "";
+      return apiFetch<SendToShoppingResult>(`/api/meals/${id}/send-to-shopping${qs}`, { method: "POST" });
+    },
+    sendWeekToShopping: (startIso: string, days: number, memberId: string | null) => {
+      const qs = new URLSearchParams({ start: startIso, days: String(days) });
+      if (memberId) qs.set("memberId", memberId);
+      return apiFetch<SendToShoppingResult>(`/api/meals/send-week-to-shopping?${qs.toString()}`, {
+        method: "POST",
+      });
+    },
+  },
+  inventory: {
+    list: (search?: string, room?: string) => {
+      const qs = new URLSearchParams();
+      if (search?.trim()) qs.set("search", search.trim());
+      if (room?.trim()) qs.set("room", room.trim());
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return apiFetch<InventoryItem[]>(`/api/inventory${suffix}`);
+    },
+    create: (payload: Omit<InventoryItem, "id" | "createdAtUtc" | "updatedAtUtc">) =>
+      apiFetch<InventoryItem>("/api/inventory", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    update: (id: string, payload: Omit<InventoryItem, "id" | "createdAtUtc" | "updatedAtUtc">) =>
+      apiFetch<InventoryItem>(`/api/inventory/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    remove: (id: string) => apiFetch<void>(`/api/inventory/${id}`, { method: "DELETE" }),
+    createTask: (id: string, memberId: string | null) => {
+      const qs = memberId ? `?memberId=${encodeURIComponent(memberId)}` : "";
+      return apiFetch<TaskItem>(`/api/inventory/${id}/create-task${qs}`, { method: "POST" });
     },
   },
 };

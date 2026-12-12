@@ -31,6 +31,19 @@ export interface Category {
   sortOrder: number;
 }
 
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  isDone: boolean;
+  sortOrder: number;
+}
+
+export interface UpsertSubtask {
+  id?: string | null;
+  title: string;
+  isDone: boolean;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -56,6 +69,7 @@ export interface TaskItem {
   categoryIcon: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  subtasks?: TaskSubtask[];
 }
 
 export interface UpsertTaskPayload {
@@ -72,6 +86,7 @@ export interface UpsertTaskPayload {
   recurrenceDayOfMonth: number | null;
   assignedMemberId: string | null;
   categoryId: string | null;
+  subtasks?: UpsertSubtask[];
 }
 
 export interface TodayPlannerResponse {
@@ -198,4 +213,63 @@ export interface BillPayment {
 export interface BillsOverview {
   bills: BillReminder[];
   recentPayments: BillPayment[];
+}
+
+export interface LanInfo {
+  primaryLanIp: string | null;
+  recommendedUrl: string;
+  httpUrl: string | null;
+  httpsUrl: string | null;
+  hasRootCa: boolean;
+  rootCaUrl: string | null;
+}
+
+export interface PushStatus {
+  publicKey: string;
+  subscriptionCount: number;
+  morningDigestHour: number | null;
+}
+
+export type MealSlot = "Breakfast" | "Lunch" | "Dinner" | "Snack";
+
+export interface MealIngredient {
+  name: string;
+  quantity: string | null;
+  aisleOrCategory: string | null;
+}
+
+export interface MealPlanEntry {
+  id: string;
+  date: string;
+  mealSlot: MealSlot;
+  title: string;
+  notes: string | null;
+  ingredients: MealIngredient[];
+  assignedMemberId: string | null;
+  assignedMemberName: string | null;
+  assignedMemberEmoji: string | null;
+  updatedAtUtc: string;
+  sentToShoppingAtUtc: string | null;
+}
+
+export interface SendToShoppingResult {
+  addedCount: number;
+  updatedCount: number;
+  totalUncheckedShoppingCount: number;
+  items: ShoppingItem[];
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  roomOrLocation: string;
+  brandModel: string | null;
+  serialNumber: string | null;
+  purchaseDate: string | null;
+  warrantyExpiresOn: string | null;
+  nextMaintenanceDate: string | null;
+  maintenanceIntervalMonths: number | null;
+  notes: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
 }

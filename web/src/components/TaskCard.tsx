@@ -17,6 +17,7 @@ interface TaskCardProps {
   onSkip?: (task: TaskItem) => void;
   onReopen?: (task: TaskItem) => void;
   onMoveToToday?: (task: TaskItem) => void;
+  onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onEdit: (task: TaskItem) => void;
 }
 
@@ -37,10 +38,13 @@ export function TaskCard({
   onSkip,
   onReopen,
   onMoveToToday,
+  onToggleSubtask,
   onEdit,
 }: TaskCardProps) {
   const recurrenceLabel = formatRecurrenceSummary(task);
   const timeLabel = formatTimeShort(task.dueTime);
+  const subtasks = task.subtasks ?? [];
+  const doneSubtasks = subtasks.filter((s) => s.isDone).length;
 
   return (
     <div
@@ -150,7 +154,32 @@ export function TaskCard({
               {formatFriendlyDate(task.dueDate, todayIso)}
             </span>
           )}
+
+          {subtasks.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium">
+              {doneSubtasks}/{subtasks.length} steps
+            </span>
+          )}
         </div>
+
+        {subtasks.length > 0 && (
+          <div className="pt-1 space-y-1">
+            {subtasks.map((sub) => (
+              <label
+                key={sub.id}
+                className="flex items-center gap-2 text-xs text-foreground/90 cursor-pointer select-none"
+              >
+                <Checkbox
+                  checked={sub.isDone}
+                  disabled={isProjected || isPending || !onToggleSubtask}
+                  onCheckedChange={() => onToggleSubtask?.(task.id, sub.id)}
+                  className="h-4 w-4"
+                />
+                <span className={sub.isDone ? "line-through text-muted-foreground" : ""}>{sub.title}</span>
+              </label>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1 shrink-0">

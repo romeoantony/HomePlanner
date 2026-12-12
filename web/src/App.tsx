@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   CalendarDays,
@@ -7,11 +7,13 @@ import {
   Home,
   ListTodo,
   Menu,
+  Package,
   Plus,
   Receipt,
   Settings,
   ShoppingCart,
   StickyNote,
+  UtensilsCrossed,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -29,13 +31,15 @@ import { cn } from "@/lib/utils";
 import { AllTasksPage, type AllTasksFilters } from "@/pages/AllTasksPage";
 import { BillsPage } from "@/pages/BillsPage";
 import { HistoryPage } from "@/pages/HistoryPage";
+import { InventoryPage } from "@/pages/InventoryPage";
+import { MealsPage, getMondayIso } from "@/pages/MealsPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { ShoppingPage } from "@/pages/ShoppingPage";
 import { TodayPage } from "@/pages/TodayPage";
 import { UpcomingPage } from "@/pages/UpcomingPage";
-import type { BillFrequency, BillReminder, TaskItem, UpsertTaskPayload } from "@/types/planner";
+import type { BillFrequency, BillReminder, TaskItem, TimeOfDaySlot, UpsertTaskPayload } from "@/types/planner";
 
-type NavTab = "today" | "upcoming" | "all" | "history" | "shopping" | "notes" | "bills";
+type NavTab = "today" | "upcoming" | "all" | "history" | "shopping" | "notes" | "bills" | "meals" | "inventory";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -56,6 +60,8 @@ function PlannerShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(() => new Set());
   const [notesSearch, setNotesSearch] = useState("");
+  const [invSearch, setInvSearch] = useState("");
+  const [invRoom, setInvRoom] = useState("");
   const [allFilters, setAllFilters] = useState<AllTasksFilters>({
     search: "",
     categoryId: "",
@@ -65,6 +71,7 @@ function PlannerShell() {
   });
 
   const [todayIso, setTodayIso] = useState(() => getLocalTodayIso());
+  const [mealWeekStartIso, setMealWeekStartIso] = useState(() => getMondayIso(getLocalTodayIso()));
 
   useEffect(() => {
     const refreshToday = () => {
@@ -121,7 +128,7 @@ function PlannerShell() {
   const todayQuery = useQuery({
     queryKey: ["tasks", "today", todayIso, activeMemberId],
     queryFn: () => api.tasks.today(todayIso, activeMemberId),
-    enabled: isUnlocked && tab === "today",
+    enabled: isUnlocked,
   });
 
   const upcomingQuery = useQuery({
@@ -143,6 +150,7 @@ function PlannerShell() {
         status: allFilters.status,
       }),
     enabled: isUnlocked && tab === "all",
+    placeholderData: keepPreviousData,
   });
 
   const historyQuery = useQuery({
@@ -160,19 +168,33 @@ function PlannerShell() {
   const shoppingQuery = useQuery({
     queryKey: ["shopping"],
     queryFn: api.shopping.list,
-    enabled: isUnlocked && tab === "shopping",
+    enabled: isUnlocked,
   });
 
   const notesQuery = useQuery({
     queryKey: ["notes", notesSearch],
     queryFn: () => api.notes.list(notesSearch),
     enabled: isUnlocked && tab === "notes",
+    placeholderData: keepPreviousData,
   });
 
   const billsQuery = useQuery({
     queryKey: ["bills"],
     queryFn: () => api.bills.overview(false),
-    enabled: isUnlocked && tab === "bills",
+    enabled: isUnlocked,
+  });
+
+  const mealsQuery = useQuery({
+    queryKey: ["meals", mealWeekStartIso],
+    queryFn: () => api.meals.range(mealWeekStartIso, 7),
+    enabled: isUnlocked && tab === "meals",
+  });
+
+  const inventoryQuery = useQuery({
+    queryKey: ["inventory", invSearch, invRoom],
+    queryFn: () => api.inventory.list(invSearch, invRoom),
+    enabled: isUnlocked && tab === "inventory",
+    placeholderData: keepPreviousData,
   });
 
   const invalidateAllPlannerData = async () => {
@@ -185,6 +207,8 @@ function PlannerShell() {
       qc.invalidateQueries({ queryKey: ["shopping"] }),
       qc.invalidateQueries({ queryKey: ["notes"] }),
       qc.invalidateQueries({ queryKey: ["bills"] }),
+      qc.invalidateQueries({ queryKey: ["meals"] }),
+      qc.invalidateQueries({ queryKey: ["inventory"] }),
     ]);
   };
 
@@ -238,6 +262,24 @@ function PlannerShell() {
       toast.error(err instanceof Error ? err.message : "Could not save task");
       throw err;
     }
+  };
+
+  const handleQuickCreateToday = async (title: string, timeOfDay: TimeOfDaySlot) => {
+    await handleSaveTask({
+      title,
+      notes: null,
+      dueDate: todayIso,
+      dueTime: null,
+      timeOfDay,
+      priority: "Medium",
+      recurrenceMode: "None",
+      recurrenceFrequency: "Daily",
+      recurrenceInterval: 1,
+      recurrenceDays: null,
+      recurrenceDayOfMonth: null,
+      assignedMemberId: activeMemberId,
+      categoryId: categories[0]?.id ?? null,
+    });
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -354,6 +396,18 @@ function PlannerShell() {
     });
   };
 
+  const handleToggleSubtask = async (taskId: string, subtaskId: string) => {
+    if (pendingTaskIds.has(taskId)) return;
+    await runTaskMutation(taskId, async () => {
+      try {
+        await api.tasks.toggleSubtask(taskId, subtaskId);
+        await qc.invalidateQueries({ queryKey: ["tasks"] });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not update checklist step");
+      }
+    });
+  };
+
   const handleUndoHistory = async (completionId: string) => {
     try {
       await api.history.undo(completionId);
@@ -379,6 +433,21 @@ function PlannerShell() {
     setMobileMoreOpen(false);
   };
 
+  const todayBadgeCount =
+    (todayQuery.data?.overdue.length ?? 0) +
+    (todayQuery.data?.todayTasks.filter((t) => !t.isCompleted).length ?? 0);
+  const shoppingBadgeCount = (shoppingQuery.data ?? []).filter((item) => !item.isChecked).length;
+  const billsDueBadgeCount = (billsQuery.data?.bills ?? []).filter(
+    (bill) => !bill.isArchived && bill.nextDueDate <= todayIso
+  ).length;
+
+  const navBadgeCount = (id: NavTab): number => {
+    if (id === "today") return todayBadgeCount;
+    if (id === "shopping") return shoppingBadgeCount;
+    if (id === "bills") return billsDueBadgeCount;
+    return 0;
+  };
+
   const plannerNav: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: "today", label: "Today", icon: CheckSquare },
     { id: "upcoming", label: "Upcoming", icon: CalendarDays },
@@ -388,11 +457,14 @@ function PlannerShell() {
 
   const hubNav: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: "shopping", label: "Shopping", icon: ShoppingCart },
+    { id: "meals", label: "Meal Plan", icon: UtensilsCrossed },
     { id: "notes", label: "Notes", icon: StickyNote },
     { id: "bills", label: "Bills", icon: Receipt },
+    { id: "inventory", label: "Inventory", icon: Package },
   ];
 
-  const isSecondaryPlannerTab = tab === "upcoming" || tab === "all" || tab === "history";
+  const isMoreTabActive =
+    tab === "upcoming" || tab === "all" || tab === "history" || tab === "meals" || tab === "inventory";
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -435,6 +507,7 @@ function PlannerShell() {
                 {plannerNav.map((item) => {
                   const Icon = item.icon;
                   const active = tab === item.id;
+                  const badge = navBadgeCount(item.id);
                   return (
                     <button
                       key={item.id}
@@ -448,7 +521,19 @@ function PlannerShell() {
                       )}
                     >
                       <Icon className="h-4 w-4" />
-                      <span>{item.label}</span>
+                      <span className="flex-1 text-left">{item.label}</span>
+                      {badge > 0 && (
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none",
+                            active
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-secondary text-foreground"
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -463,6 +548,7 @@ function PlannerShell() {
                 {hubNav.map((item) => {
                   const Icon = item.icon;
                   const active = tab === item.id;
+                  const badge = navBadgeCount(item.id);
                   return (
                     <button
                       key={item.id}
@@ -476,7 +562,21 @@ function PlannerShell() {
                       )}
                     >
                       <Icon className="h-4 w-4" />
-                      <span>{item.label}</span>
+                      <span className="flex-1 text-left">{item.label}</span>
+                      {badge > 0 && (
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none",
+                            active
+                              ? "bg-primary text-primary-foreground"
+                              : item.id === "bills"
+                                ? "bg-amber-500/15 text-amber-700"
+                                : "bg-secondary text-foreground"
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -556,6 +656,8 @@ function PlannerShell() {
             onComplete={handleComplete}
             onSkip={handleSkip}
             onMoveToToday={handleMoveToToday}
+            onToggleSubtask={handleToggleSubtask}
+            onQuickCreateToday={handleQuickCreateToday}
             onEdit={openEditTaskModal}
             onQuickAdd={openNewTaskModal}
           />
@@ -569,6 +671,7 @@ function PlannerShell() {
             pendingTaskIds={pendingTaskIds}
             onComplete={handleComplete}
             onSkip={handleSkip}
+            onToggleSubtask={handleToggleSubtask}
             onEdit={openEditTaskModal}
           />
         )}
@@ -585,6 +688,7 @@ function PlannerShell() {
             onComplete={handleComplete}
             onSkip={handleSkip}
             onReopen={handleReopen}
+            onToggleSubtask={handleToggleSubtask}
             onEdit={openEditTaskModal}
           />
         )}
@@ -611,6 +715,15 @@ function PlannerShell() {
                 toast.error(err instanceof Error ? err.message : "Could not add item");
               }
             }}
+            onUpdate={async (id, payload) => {
+              try {
+                await api.shopping.update(id, { ...payload, addedByMemberId: activeMemberId });
+                await qc.invalidateQueries({ queryKey: ["shopping"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not update item");
+                throw err;
+              }
+            }}
             onToggle={async (id) => {
               try {
                 await api.shopping.toggle(id);
@@ -634,6 +747,82 @@ function PlannerShell() {
                 toast.success("Cleared checked items");
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Could not clear checked items");
+              }
+            }}
+          />
+        )}
+
+        {tab === "meals" && (
+          <MealsPage
+            weekStartIso={mealWeekStartIso}
+            onWeekStartChange={setMealWeekStartIso}
+            meals={mealsQuery.data}
+            members={members}
+            defaultMemberId={activeMemberId}
+            todayIso={todayIso}
+            shoppingCount={shoppingBadgeCount}
+            isLoading={mealsQuery.isLoading}
+            onSaveMeal={async (payload) => {
+              try {
+                await api.meals.upsert(payload);
+                await qc.invalidateQueries({ queryKey: ["meals"] });
+                toast.success("Meal saved");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not save meal");
+                throw err;
+              }
+            }}
+            onDeleteMeal={async (id) => {
+              try {
+                await api.meals.remove(id);
+                await qc.invalidateQueries({ queryKey: ["meals"] });
+                toast.success("Meal cleared");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not delete meal");
+              }
+            }}
+            onSendToShopping={async (mealId) => {
+              try {
+                const result = await api.meals.sendToShopping(mealId, activeMemberId);
+                await Promise.all([
+                  qc.invalidateQueries({ queryKey: ["shopping"] }),
+                  qc.invalidateQueries({ queryKey: ["meals"] }),
+                ]);
+                const summaryParts: string[] = [];
+                if (result.addedCount > 0) summaryParts.push(`added ${result.addedCount}`);
+                if (result.updatedCount > 0) summaryParts.push(`updated ${result.updatedCount}`);
+                const actionSummary =
+                  summaryParts.length > 0 ? summaryParts.join(", ") : "synced ingredients";
+                toast.success(
+                  `Shopping list: ${actionSummary} (${result.totalUncheckedShoppingCount} unchecked)`
+                );
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not send ingredients");
+              }
+            }}
+            onSendWeekToShopping={async () => {
+              try {
+                const result = await api.meals.sendWeekToShopping(
+                  mealWeekStartIso,
+                  7,
+                  activeMemberId
+                );
+                await Promise.all([
+                  qc.invalidateQueries({ queryKey: ["shopping"] }),
+                  qc.invalidateQueries({ queryKey: ["meals"] }),
+                ]);
+                const summaryParts: string[] = [];
+                if (result.addedCount > 0) summaryParts.push(`added ${result.addedCount}`);
+                if (result.updatedCount > 0) summaryParts.push(`updated ${result.updatedCount}`);
+                const actionSummary =
+                  summaryParts.length > 0
+                    ? summaryParts.join(", ")
+                    : "all ingredients already synced";
+                toast.success(
+                  `Week sent to Shopping: ${actionSummary} (${result.totalUncheckedShoppingCount} unchecked)`
+                );
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not send week ingredients");
               }
             }}
           />
@@ -760,6 +949,51 @@ function PlannerShell() {
             }}
           />
         )}
+
+        {tab === "inventory" && (
+          <InventoryPage
+            items={inventoryQuery.data}
+            todayIso={todayIso}
+            search={invSearch}
+            roomFilter={invRoom}
+            isLoading={inventoryQuery.isLoading}
+            onSearchChange={setInvSearch}
+            onRoomFilterChange={setInvRoom}
+            onSave={async (payload, existingId) => {
+              try {
+                if (existingId) {
+                  await api.inventory.update(existingId, payload);
+                  toast.success("Inventory item updated");
+                } else {
+                  await api.inventory.create(payload);
+                  toast.success("Inventory item added");
+                }
+                await qc.invalidateQueries({ queryKey: ["inventory"] });
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not save item");
+                throw err;
+              }
+            }}
+            onDelete={async (id) => {
+              try {
+                await api.inventory.remove(id);
+                await qc.invalidateQueries({ queryKey: ["inventory"] });
+                toast.success("Inventory item removed");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not remove item");
+              }
+            }}
+            onCreateMaintenanceTask={async (id) => {
+              try {
+                const created = await api.inventory.createTask(id, activeMemberId);
+                await qc.invalidateQueries({ queryKey: ["tasks"] });
+                toast.success(`Scheduled "${created.title}" in Planner`);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not create maintenance task");
+              }
+            }}
+          />
+        )}
       </main>
 
       {/* Mobile More Popover */}
@@ -769,13 +1003,15 @@ function PlannerShell() {
           onClick={() => setMobileMoreOpen(false)}
         >
           <div
-            className="absolute bottom-14 right-3 w-52 rounded-2xl border border-border bg-card p-2 shadow-xl space-y-1"
+            className="absolute bottom-14 right-3 w-56 rounded-2xl border border-border bg-card p-2 shadow-xl space-y-1"
             onClick={(e) => e.stopPropagation()}
           >
             {[
               { id: "upcoming" as const, label: "Upcoming 7 Days", icon: CalendarDays },
               { id: "all" as const, label: "All Tasks & Filters", icon: ListTodo },
               { id: "history" as const, label: "History & Stats", icon: BarChart3 },
+              { id: "meals" as const, label: "Weekly Meal Plan", icon: UtensilsCrossed },
+              { id: "inventory" as const, label: "Home Inventory", icon: Package },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -818,6 +1054,7 @@ function PlannerShell() {
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
+          const badge = navBadgeCount(item.id);
           return (
             <button
               key={item.id}
@@ -828,7 +1065,14 @@ function PlannerShell() {
                 active ? "text-primary" : "text-muted-foreground"
               )}
             >
-              <Icon className="h-4 w-4 mb-0.5" />
+              <div className="relative">
+                <Icon className="h-4 w-4 mb-0.5" />
+                {badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground flex items-center justify-center leading-none tabular-nums">
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                )}
+              </div>
               <span>{item.label}</span>
             </button>
           );
@@ -838,7 +1082,7 @@ function PlannerShell() {
           onClick={() => setMobileMoreOpen((v) => !v)}
           className={cn(
             "flex flex-col items-center justify-center py-2 text-[11px] font-medium cursor-pointer",
-            isSecondaryPlannerTab || mobileMoreOpen ? "text-primary" : "text-muted-foreground"
+            isMoreTabActive || mobileMoreOpen ? "text-primary" : "text-muted-foreground"
           )}
         >
           <Menu className="h-4 w-4 mb-0.5" />
@@ -862,6 +1106,7 @@ function PlannerShell() {
         onOpenChange={setSettingsOpen}
         authStatus={authStatus}
         categories={categories}
+        activeMemberId={activeMemberId}
         onChanged={invalidateAllPlannerData}
         onLockNow={() => {
           setStoredToken(null);
@@ -877,7 +1122,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <MemberFilterProvider>
         <PlannerShell />
-        <Toaster position="bottom-right" richColors />
+        <Toaster position="top-right" richColors />
       </MemberFilterProvider>
     </QueryClientProvider>
   );

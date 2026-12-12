@@ -249,6 +249,12 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.Property<bool>("IsPinEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateOnly?>("LastMorningDigestDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MorningDigestHour")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("PinHash")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
@@ -266,9 +272,157 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("VapidPrivateKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VapidPublicKey")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.ToTable("HouseholdSettings");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.InventoryItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BrandModel")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MaintenanceIntervalMonths")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("NextMaintenanceDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("PurchaseDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoomOrLocation")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("WarrantyExpiresOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomOrLocation", "Name");
+
+                    b.ToTable("InventoryItems");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.MealPlanEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AssignedMemberId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IngredientsJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastSentToShoppingAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MealSlot")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedMemberId");
+
+                    b.HasIndex("Date", "MealSlot")
+                        .IsUnique();
+
+                    b.ToTable("MealPlans");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.PushSubscriptionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.HasIndex("MemberId");
+
+                    b.ToTable("PushSubscriptions");
                 });
 
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.ShoppingItem", b =>
@@ -381,6 +535,12 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateOnly?>("LastNotifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeOnly?>("LastNotifiedTime")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -427,6 +587,33 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.ToTable("Tasks");
                 });
 
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.TaskSubtask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDone")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("TaskItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskItemId", "SortOrder");
+
+                    b.ToTable("TaskSubtasks");
+                });
+
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillPayment", b =>
                 {
                     b.HasOne("HomePlanner.Api.Domain.Entities.BillReminder", "BillReminder")
@@ -463,6 +650,26 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("UpdatedByMember");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.MealPlanEntry", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "AssignedMember")
+                        .WithMany()
+                        .HasForeignKey("AssignedMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AssignedMember");
+                });
+
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.PushSubscriptionRecord", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.HouseholdMember", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.ShoppingItem", b =>
@@ -510,6 +717,17 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("HomePlanner.Api.Domain.Entities.TaskSubtask", b =>
+                {
+                    b.HasOne("HomePlanner.Api.Domain.Entities.TaskItem", "TaskItem")
+                        .WithMany("Subtasks")
+                        .HasForeignKey("TaskItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TaskItem");
+                });
+
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.BillReminder", b =>
                 {
                     b.Navigation("Payments");
@@ -530,6 +748,8 @@ namespace HomePlanner.Api.Infrastructure.Data.Migrations
             modelBuilder.Entity("HomePlanner.Api.Domain.Entities.TaskItem", b =>
                 {
                     b.Navigation("Completions");
+
+                    b.Navigation("Subtasks");
                 });
 #pragma warning restore 612, 618
         }

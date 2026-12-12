@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,10 @@ interface ShoppingPageProps {
   items: ShoppingItem[] | undefined;
   isLoading: boolean;
   onAdd: (payload: { name: string; quantity: string | null; aisleOrCategory: string }) => Promise<void>;
+  onUpdate: (
+    id: string,
+    payload: { name: string; quantity: string | null; aisleOrCategory: string }
+  ) => Promise<void>;
   onToggle: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onClearChecked: () => Promise<void>;
@@ -23,6 +27,7 @@ export function ShoppingPage({
   items,
   isLoading,
   onAdd,
+  onUpdate,
   onToggle,
   onDelete,
   onClearChecked,
@@ -31,6 +36,12 @@ export function ShoppingPage({
   const [quantity, setQuantity] = useState("");
   const [aisle, setAisle] = useState("Groceries");
   const [submitting, setSubmitting] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editQty, setEditQty] = useState("");
+  const [editAisle, setEditAisle] = useState("Groceries");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,6 +57,29 @@ export function ShoppingPage({
       setQuantity("");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const startEdit = (item: ShoppingItem) => {
+    setEditingId(item.id);
+    setEditName(item.name);
+    setEditQty(item.quantity ?? "");
+    setEditAisle(item.aisleOrCategory || "Groceries");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editName.trim()) return;
+    setSavingEdit(true);
+    try {
+      await onUpdate(editingId, {
+        name: editName.trim(),
+        quantity: editQty.trim() || null,
+        aisleOrCategory: editAisle,
+      });
+      setEditingId(null);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -77,7 +111,8 @@ export function ShoppingPage({
           <div>
             <h2 className="text-xl font-bold">Shopping List</h2>
             <p className="text-sm text-muted-foreground">
-              Shared household groceries and supplies synced across Wi-Fi devices.
+              {unchecked.length} {unchecked.length === 1 ? "item" : "items"} to buy
+              {checked.length > 0 ? ` · ${checked.length} checked` : ""}
             </p>
           </div>
         </div>
@@ -137,40 +172,92 @@ export function ShoppingPage({
                 {group} ({groupItems.length})
               </h3>
               <div className="space-y-1.5">
-                {groupItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Checkbox
-                        checked={item.isChecked}
-                        aria-label={`Check ${item.name}`}
-                        onCheckedChange={() => void onToggle(item.id)}
+                {groupItems.map((item) =>
+                  editingId === item.id ? (
+                    <form
+                      key={item.id}
+                      onSubmit={handleSaveEdit}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-xl border border-primary/40 bg-card p-2.5"
+                    >
+                      <Input
+                        className="sm:col-span-5 h-8 text-sm"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        autoFocus
                       />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-sm">{item.name}</span>
-                          {item.quantity && <Badge variant="secondary">{item.quantity}</Badge>}
+                      <Input
+                        className="sm:col-span-3 h-8 text-sm"
+                        placeholder="Qty"
+                        value={editQty}
+                        onChange={(e) => setEditQty(e.target.value)}
+                      />
+                      <SelectField
+                        aria-label="Edit aisle"
+                        className="sm:col-span-2 h-8 text-sm"
+                        value={editAisle}
+                        onChange={(e) => setEditAisle(e.target.value)}
+                      >
+                        {AISLES.map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </SelectField>
+                      <div className="sm:col-span-2 flex items-center justify-end gap-1">
+                        <Button type="submit" size="icon" className="h-8 w-8" disabled={savingEdit || !editName.trim()}>
+                          <Check className="h-4 w-4" />
+                        </Button>
+                        <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={() => setEditingId(null)}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Checkbox
+                          checked={item.isChecked}
+                          aria-label={`Check ${item.name}`}
+                          onCheckedChange={() => void onToggle(item.id)}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-sm">{item.name}</span>
+                            {item.quantity && <Badge variant="secondary">{item.quantity}</Badge>}
+                          </div>
+                          {item.addedByMemberName && (
+                            <p className="text-[11px] text-muted-foreground">
+                              Added by {item.addedByMemberEmoji} {item.addedByMemberName}
+                            </p>
+                          )}
                         </div>
-                        {item.addedByMemberName && (
-                          <p className="text-[11px] text-muted-foreground">
-                            Added by {item.addedByMemberEmoji} {item.addedByMemberName}
-                          </p>
-                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => startEdit(item)}
+                          title="Edit item"
+                        >
+                          <Pencil className="h-4 w-4 text-muted-foreground hover:text-foreground" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => void onDelete(item.id)}
+                          title="Remove item"
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => void onDelete(item.id)}
-                      title="Remove item"
-                    >
-                      <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                    </Button>
-                  </div>
-                ))}
+                  )
+                )}
               </div>
             </section>
           ))}

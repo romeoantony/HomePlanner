@@ -11,6 +11,11 @@ $backendProj = Join-Path $root "backend\src\HomePlanner.Api\HomePlanner.Api.cspr
 $proxyProj = Join-Path $root "backend\src\HomePlanner.Proxy\HomePlanner.Proxy.csproj"
 $webDir = Join-Path $root "web"
 
+$stopScript = Join-Path $PSScriptRoot "stop-prod.ps1"
+if (Test-Path $stopScript) {
+    & $stopScript -TaskName $TaskName
+}
+
 Write-Host "Building Release backend, HTTPS proxy, and production frontend before registering startup task..." -ForegroundColor Cyan
 & dotnet build $backendProj -c Release
 if ($LASTEXITCODE -ne 0) { throw "Backend Release build failed." }

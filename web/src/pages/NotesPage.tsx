@@ -72,11 +72,17 @@ export function NotesPage({
     if (!title.trim()) return;
     setSaving(true);
     try {
+      const rawUrl = bookmarkUrl.trim();
+      const normalizedUrl = rawUrl
+        ? /^https?:\/\//i.test(rawUrl)
+          ? rawUrl
+          : `https://${rawUrl}`
+        : null;
       await onSave(
         {
           title: title.trim(),
           content: content.trim(),
-          bookmarkUrl: bookmarkUrl.trim() || null,
+          bookmarkUrl: normalizedUrl,
           tag: tag.trim() || null,
           isPinned,
         },
@@ -257,8 +263,8 @@ export function NotesPage({
                 <Label htmlFor="note-url">Bookmark URL (optional)</Label>
                 <Input
                   id="note-url"
-                  type="url"
-                  placeholder="https://..."
+                  type="text"
+                  placeholder="https://... or router.local"
                   value={bookmarkUrl}
                   onChange={(e) => setBookmarkUrl(e.target.value)}
                 />
